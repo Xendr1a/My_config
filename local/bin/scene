@@ -59,11 +59,33 @@ ddc_get() {  # $1=显示器号 → 当前亮度值
 ddc_set() { timeout 4 ddcutil -d "$1" setvcp 10 "$2" >/dev/null 2>&1 || true; }
 
 # ---------- 工作区 ----------
-ws_window_count() {  # $1=工作区名 → 该区窗口数
+# niri 26.04 的 focus-workspace/move-window-to-workspace 只接受已存在的区：
+# 不认识的名字直接 no-op，不会按需创建。所以场景不靠命名区，改用尾部那个空区——
+# niri 会在它进窗后自动在右边补一个新的空区，离开并变空后再自动回收。
+focused_ws_id() { niri msg -j workspaces | jq -r '.[] | select(.is_focused) | .id'; }
+
+focused_ws_windows() {  # 当前焦点工作区的窗口数
     local id
-    id=$(niri msg -j workspaces | jq -r --arg n "$1" '.[] | select(.name == $n) | .id' | head -n1)
+    id=$(focused_ws_id)
     [[ -n $id ]] || { echo 0; return; }
     niri msg -j windows | jq --argjson id "$id" '[.[] | select(.workspace_id == $id)] | length'
+}
+
+scene_ws_idx() {  # 尾部空工作区的 idx；最后一个区已有窗口时失败
+    local idx id n
+    idx=$(niri msg -j workspaces | jq -r 'map(.idx) | max')
+    [[ -n $idx && $idx != null ]] || return 1
+    id=$(niri msg -j workspaces | jq -r --argjson i "$idx" '.[] | select(.idx == $i) | .id')
+    n=$(niri msg -j windows | jq --argjson id "$id" '[.[] | select(.workspace_id == $id)] | length')
+    (( n == 0 )) || return 1
+    echo "$idx"
+}
+
+focus_scene_ws() {  # 聚焦尾部空区并回显它的 idx
+    local idx
+    idx=$(scene_ws_idx) || return 1
+    niri msg action focus-workspace "$idx" >/dev/null
+    echo "$idx"
 }
 
 spawn_apps() {  # 写作：空工作区带起终端 + 浏览器（落在当前焦点工作区）
@@ -100,16 +122,24 @@ exit_common() {
 
 enter_write() {
     enter_common
-    niri msg action focus-workspace 写作 >/dev/null
-    (( $(ws_window_count 写作) > 0 )) || spawn_apps
+    local idx
+    if ! idx=$(focus_scene_ws); then
+        osd osd.error "没有可用的空工作区"
+        return 1
+    fi
+    (( $(focused_ws_windows) > 0 )) || spawn_apps
 }
 
 enter_ctf() {
     enter_common
-    niri msg action focus-workspace 打题 >/dev/null
-    (( $(ws_window_count 打题) > 0 )) || spawn_ctf_apps
+    local idx
+    if ! idx=$(focus_scene_ws); then
+        osd osd.error "没有可用的空工作区"
+        return 1
+    fi
+    (( $(focused_ws_windows) > 0 )) || spawn_ctf_apps
     # 兜底再拉一次焦点：终端起窗、OSD、迟到的标签页都可能把焦点带走
-    niri msg action focus-workspace 打题 >/dev/null
+    niri msg action focus-workspace "$idx" >/dev/null
 }
 
 enter_present() {

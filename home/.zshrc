@@ -14,6 +14,12 @@ esac
 export EDITOR="nvim"
 export VISUAL="nvim"
 
+# Dragon Mist：ls 配色（24-bit），只给目录/链接/可执行/压缩包/媒体上色
+export LS_COLORS='rs=0:fi=38;2;197;201;197:di=38;2;159;185;197:ln=38;2;162;185;183:pi=38;2;207;189;149:so=38;2;184;168;186:do=38;2;184;168;186:bd=38;2;207;189;149:cd=38;2;207;189;149:or=38;2;205;135;129:mi=38;2;205;135;129:su=38;2;205;135;129:sg=38;2;205;135;129:ca=38;2;205;135;129:tw=38;2;157;182;154:ow=38;2;159;185;197:st=38;2;159;185;197:ex=38;2;157;182;154:*.tar=38;2;207;189;149:*.tgz=38;2;207;189;149:*.zip=38;2;207;189;149:*.7z=38;2;207;189;149:*.rar=38;2;207;189;149:*.gz=38;2;207;189;149:*.xz=38;2;207;189;149:*.zst=38;2;207;189;149:*.deb=38;2;207;189;149:*.rpm=38;2;207;189;149:*.jar=38;2;207;189;149:*.png=38;2;184;168;186:*.jpg=38;2;184;168;186:*.jpeg=38;2;184;168;186:*.gif=38;2;184;168;186:*.webp=38;2;184;168;186:*.svg=38;2;184;168;186:*.mp3=38;2;184;168;186:*.flac=38;2;184;168;186:*.wav=38;2;184;168;186:*.ogg=38;2;184;168;186:*.mp4=38;2;184;168;186:*.mkv=38;2;184;168;186:*.webm=38;2;184;168;186:*.mov=38;2;184;168;186:*.pdf=38;2;198;160;138'
+
+# fzf：低对比配色，bg 用终端默认底色
+export FZF_DEFAULT_OPTS='--color=fg:#c5c9c5,fg+:#d7dbd5,bg:-1,bg+:#2c2a27,hl:#cfbd95,hl+:#ddcda6,info:#9aa19a,prompt:#9fb9c5,pointer:#9fb9c5,marker:#9db69a,spinner:#9fb9c5,header:#9aa19a,border:#3a3834'
+
 # 与 environment.d/qt-theme.conf 一致；覆盖旧会话继承的 qt5ct。
 export QT_QPA_PLATFORMTHEME=qt6ct
 
@@ -53,6 +59,27 @@ if (( __have_tty )); then
         zsh-syntax-highlighting
     )
 
+    # Dragon Mist：自动建议与语法高亮保持同一套低对比色
+    ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=#7a817b'
+    typeset -gA ZSH_HIGHLIGHT_STYLES
+    ZSH_HIGHLIGHT_STYLES[command]='fg=#9fb9c5'
+    ZSH_HIGHLIGHT_STYLES[builtin]='fg=#9fb9c5'
+    ZSH_HIGHLIGHT_STYLES[alias]='fg=#9db69a'
+    ZSH_HIGHLIGHT_STYLES[function]='fg=#9db69a'
+    ZSH_HIGHLIGHT_STYLES[hashed-command]='fg=#9db69a'
+    ZSH_HIGHLIGHT_STYLES[path]='fg=#c5c9c5'
+    ZSH_HIGHLIGHT_STYLES[globbing]='fg=#cfbd95'
+    ZSH_HIGHLIGHT_STYLES[history-expansion]='fg=#cfbd95'
+    ZSH_HIGHLIGHT_STYLES[comment]='fg=#7a817b'
+    ZSH_HIGHLIGHT_STYLES[single-quoted-argument]='fg=#9db69a'
+    ZSH_HIGHLIGHT_STYLES[double-quoted-argument]='fg=#9db69a'
+    ZSH_HIGHLIGHT_STYLES[dollar-quoted-argument]='fg=#9db69a'
+    ZSH_HIGHLIGHT_STYLES[redirection]='fg=#b8a8ba'
+    ZSH_HIGHLIGHT_STYLES[assign]='fg=#9ca6bb'
+    ZSH_HIGHLIGHT_STYLES[precommand]='fg=#b8a8ba'
+    ZSH_HIGHLIGHT_STYLES[commandseparator]='fg=#9aa19a'
+    ZSH_HIGHLIGHT_STYLES[unknown-token]='fg=#cd8781'
+
     source $ZSH/oh-my-zsh.sh
 
     # User aliases
@@ -66,11 +93,6 @@ if (( __have_tty )); then
     if command -v fzf >/dev/null 2>&1; then
         source <(fzf --zsh)
     fi
-
-    # pkgfile：command-not-found 时提示「命令属于哪个包」
-    # 数据库由系统级 pkgfile-update.timer 维护（sudo systemctl enable --now pkgfile-update.timer）
-    [[ -r /usr/share/doc/pkgfile/command-not-found.zsh ]] &&
-        source /usr/share/doc/pkgfile/command-not-found.zsh
 
     # p10k 配置
     [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh

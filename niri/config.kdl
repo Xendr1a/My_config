@@ -175,14 +175,8 @@ window-rule {
     }
 }
 
-// 场景切换专用命名工作区（~/.local/bin/scene 按名聚焦；声明过就常驻，空区也在）
-workspace "写作" {
-    open-on-output "HDMI-A-1"
-}
-
-workspace "打题" {
-    open-on-output "HDMI-A-1"
-}
+// 场景工作区不预先声明：~/.local/bin/scene 用 focus-workspace 按名切换，
+// niri 在名称不存在时按需创建，切走后空区会自动回收。
 
 binds {
     Mod+Shift+Slash hotkey-overlay-title="显示重要快捷键" { show-hotkey-overlay; }

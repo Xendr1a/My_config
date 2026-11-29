@@ -4,6 +4,8 @@
 
 仓库来自 [Mel-SRK/My_config](https://github.com/Mel-SRK/My_config)，保留其目录结构、`install.sh` / `MANIFEST.tsv` 校验体系；本机的输出布局、终端与 shell 启动方式按实际硬件改过。
 
+本机 dotfiles 的逐文件说明（Dragon Mist 配色、JAVA_HOME、scene、Noctalia 两份 settings）见 [docs/dotfiles.md](docs/dotfiles.md)。
+
 ## 预览
 
 ![预览图片.jpg](./预览图片.jpg)
