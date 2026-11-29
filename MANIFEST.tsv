@@ -6,6 +6,7 @@ niri/displays-policy.json	~/.config/niri/displays-policy.json	user	niri-displays
 xdg-desktop-portal/niri-portals.conf	~/.config/xdg-desktop-portal/niri-portals.conf	user	niri Portal：截图 wlr、录屏 GNOME、访问授权 GTK
 autostart/Manggo.desktop	~/.config/autostart/Manggo.desktop	user	Manggo 登录自启（应用管理，保留已有设置）	state
 alacritty/	~/.config/alacritty/	user	终端 + noctalia 主题
+foot/	~/.config/foot/	user	foot 终端：Dragon Mist 配色与字体
 fontconfig/fonts.conf	~/.config/fontconfig/fonts.conf	user	字体渲染
 gtk-3.0/settings.ini	~/.config/gtk-3.0/settings.ini	user	GTK3 暗色
 gtk-4.0/settings.ini	~/.config/gtk-4.0/settings.ini	user	GTK4 暗色
@@ -28,6 +29,7 @@ tmux/.tmux.conf.local	~/.config/tmux/.tmux.conf.local	user	本地自定义（前
 tmux/tmux.sh	~/.config/tmux/tmux.sh	user	旧的开机自启脚本（当前未启用）
 nvim/	~/.config/nvim/	user	lazy.nvim + 原生 LSP
 home/.zshrc	~/.zshrc	user	shell 入口：oh-my-zsh、p10k、代理、tmux attach
+home/.zshenv	~/.zshenv	user	所有 zsh 进程的环境：PATH 前置 + JAVA_HOME=17
 home/.bashrc	~/.bashrc	user	
 home/.bash_profile	~/.bash_profile	user	
 home/.gitconfig	~/.gitconfig	user	gh credential helper + socks5 代理

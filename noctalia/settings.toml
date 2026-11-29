@@ -1,25 +1,22 @@
-config_version = 14
-
-[accessibility]
-ui_scale = 1.1500000096857548
+config_version = 20
 
 [audio]
 enable_sounds = true
-sound_volume = 0.99999997764825821
+sound_volume = 0.9999999776482582
 
 [backdrop]
 enabled = true
 
 [bar.default]
-background_opacity = 0.79999998211860657
+background_opacity = 0.7999999821186066
 capsule = true
-capsule_opacity = 0.79999998211860657
+capsule_opacity = 0.7999999821186066
 center = [ "workspaces" ]
 contact_shadow = true
-end = [ "network", "tray", "volume", "brightness", "battery", "clock", "notifications" ]
+end = [ "network", "tray", "volume", "xendr1a/niri-displays:bar", "battery", "clock", "notifications" ]
 margin_ends = 0
 radius = 0
-start = [ "sysmon", "ram", "media" ]
+start = [ "sysmon", "ram", "media", "xendr1a/lyrics:bar" ]
 
 [battery]
 warning_threshold = 20
@@ -42,7 +39,7 @@ widget_order = [
     [desktop_widgets.grid]
     cell_size = 16
     major_interval = 4
-    visible = true
+    visible = false
 
     [desktop_widgets.widget.desktop-widget-0000000000000001]
     box_height = 160.0
@@ -98,6 +95,16 @@ widget_order = [
         bands = 32
         show_when_idle = true
 
+[dock]
+active_monitor_only = true
+
+    [dock.monitor.HDMI-A-1]
+    active_monitor_only = true
+    enabled = false
+    show_dots = false
+
+    [dock.monitor.eDP-1]
+
 [idle]
 behavior_order = [ "lock", "screen-off", "lock-and-suspend" ]
 pre_action_fade_seconds = 5
@@ -108,9 +115,8 @@ pre_action_fade_seconds = 5
     timeout = 600.0
 
     [idle.behavior.lock-and-suspend]
-    action = "suspend"
-    enabled = true
-    lock_before_suspend = false
+    action = "lock_and_suspend"
+    enabled = false
     timeout = 900.0
 
     [idle.behavior.screen-off]
@@ -119,7 +125,7 @@ pre_action_fade_seconds = 5
     timeout = 660.0
 
 [location]
-address = "德安县"
+address = ""
 
 [lockscreen]
 blur_intensity = 0.19999999552965164
@@ -129,7 +135,7 @@ blurred_desktop = true
 enabled = true
 schema_version = 2
 widget_order = [
-    "lockscreen-login-box@DP-2",
+    "lockscreen-login-box@HDMI-A-1",
     "lockscreen-login-box@eDP-1",
     "lockscreen-login-box@DP-1",
     "lockscreen-widget-0000000000000001",
@@ -154,7 +160,7 @@ widget_order = [
     type = "login_box"
 
         [lockscreen_widgets.widget."lockscreen-login-box@DP-1".settings]
-        background_color = "surface_variant"
+        background_color = "surface_container"
         background_opacity = 0.88
         background_radius = 12.0
         center_password_text = false
@@ -165,23 +171,25 @@ widget_order = [
         show_keyboard_layout = true
         show_login_button = true
         show_media = true
+        show_media_controls = true
+        show_password_reveal = true
         show_session_buttons = true
         show_unlock_hint = true
         show_weather = true
 
-    [lockscreen_widgets.widget."lockscreen-login-box@DP-2"]
+    [lockscreen_widgets.widget."lockscreen-login-box@HDMI-A-1"]
     box_height = 196.0
     box_width = 810.0
-    cx = 1280.0
-    cy = 1258.0
-    output = "DP-2"
-    placement_height = 1440.0
-    placement_width = 2560.0
+    cx = 960.0003051757812
+    cy = 897.9999389648438
+    output = "HDMI-A-1"
+    placement_height = 1080.0
+    placement_width = 1920.0
     rotation = 0.0
     type = "login_box"
 
-        [lockscreen_widgets.widget."lockscreen-login-box@DP-2".settings]
-        background_color = "surface_variant"
+        [lockscreen_widgets.widget."lockscreen-login-box@HDMI-A-1".settings]
+        background_color = "surface_container"
         background_opacity = 0.88
         background_radius = 12.0
         center_password_text = false
@@ -192,23 +200,25 @@ widget_order = [
         show_keyboard_layout = true
         show_login_button = true
         show_media = true
+        show_media_controls = true
+        show_password_reveal = true
         show_session_buttons = true
         show_unlock_hint = true
         show_weather = true
 
     [lockscreen_widgets.widget."lockscreen-login-box@eDP-1"]
     box_height = 196.0
-    box_width = 810.0
-    cx = 830.001220703125
-    cy = 854.99993896484375
+    box_width = 720.0
+    cx = 854.0159301757812
+    cy = 879.7349853515625
     output = "eDP-1"
-    placement_height = 1037.0
-    placement_width = 1659.0
+    placement_height = 1067.0
+    placement_width = 1707.0
     rotation = 0.0
     type = "login_box"
 
         [lockscreen_widgets.widget."lockscreen-login-box@eDP-1".settings]
-        background_color = "surface_variant"
+        background_color = "surface_container"
         background_opacity = 0.88
         background_radius = 12.0
         center_password_text = false
@@ -219,6 +229,8 @@ widget_order = [
         show_keyboard_layout = true
         show_login_button = true
         show_media = true
+        show_media_controls = true
+        show_password_reveal = true
         show_session_buttons = true
         show_unlock_hint = true
         show_weather = true
@@ -270,28 +282,45 @@ widget_order = [
 [notification]
 border = false
 
-[osd]
-follow_focused_output = true
-
-    [osd.kinds]
-    keyboard_layout = false
+[osd.kinds]
+keyboard_layout = false
 
 [plugins]
 auto_update = "all"
-enabled = []
+enabled = [ "xendr1a/lyrics", "xendr1a/niri-displays" ]
+
+    [[plugins.source]]
+    kind = "git"
+    location = "https://github.com/noctalia-dev/official-plugins"
+    name = "official"
+
+    [[plugins.source]]
+    kind = "git"
+    location = "https://github.com/noctalia-dev/community-plugins"
+    name = "community"
+
+    [[plugins.source]]
+    kind = "path"
+    location = "/home/user/.local/share/noctalia/plugins"
+    name = "dev"
 
 [shell]
-avatar_path = "/home/srk/Pictures/头像.png"
+avatar_path = "/home/user/Pictures/avatar.png"
+button_borders = false
+card_borders = false
 external_ip_enabled = true
+input_borders = false
 launch_apps_as_systemd_services = true
 panel_anchor_bar = "default"
 password_style = "random"
+popup_borders = false
 screen_time_enabled = true
 
     [shell.greeter_sync]
     auto_sync = true
 
     [shell.launcher]
+    app_grid = true
     categories = false
     show_app_origin_indicator = false
 
@@ -300,15 +329,18 @@ screen_time_enabled = true
     transparency_mode = "soft"
 
     [shell.screenshot]
-    directory = "/home/srk/Pictures"
+    directory = "/home/user/Pictures"
     remember_last_region = true
     show_cursor = true
+
+    [shell.shadow]
+    direction = "center"
 
     [shell.window_switcher]
     mru = true
 
 [theme]
-builtin = "Kanagawa"
+builtin = "Ayu"
 community_palette = "GitHub Dark"
 mode = "dark"
 source = "community"
@@ -316,16 +348,13 @@ wallpaper_scheme = "m3-content"
 
     [theme.templates]
     builtin_ids = [
-        "alacritty",
         "btop",
         "cava",
-        "foot",
         "gtk3",
         "gtk4",
         "ghostty",
         "hyprland",
         "kcolorscheme",
-        "kitty",
         "labwc",
         "mango",
         "niri",
@@ -334,7 +363,7 @@ wallpaper_scheme = "m3-content"
     ]
 
 [wallpaper]
-directory = "/home/srk/Pictures/wallhaven"
+directory = "/home/user/Pictures/wallhaven"
 transition = [ "disc", "fade", "honeycomb", "stripes", "wipe", "zoom" ]
 transition_on_startup = true
 
@@ -343,19 +372,19 @@ transition_on_startup = true
     interval_seconds = 600
 
     [wallpaper.default]
-    path = "/home/srk/Pictures/wallhaven/wallhaven-3q2783.jpg"
+    path = "/home/user/Pictures/wallhaven/wallpaper.jpg"
 
     [wallpaper.last]
-    path = "/home/srk/Pictures/wallhaven/wallhaven-3q2783.jpg"
+    path = "/home/user/Pictures/wallhaven/wallpaper.jpg"
 
     [wallpaper.monitors.DP-1]
-    path = "/home/srk/Pictures/wallhaven/wallhaven-3q2783.jpg"
+    path = "/home/user/Pictures/wallhaven/wallpaper-2.png"
 
-    [wallpaper.monitors.DP-2]
-    path = "/home/srk/Pictures/wallhaven/wallhaven-5yrxd5.jpg"
+    [wallpaper.monitors.HDMI-A-1]
+    path = "/home/user/Pictures/wallhaven/wallpaper.jpg"
 
     [wallpaper.monitors.eDP-1]
-    path = "/home/srk/Pictures/wallhaven/wallhaven-8gr6l2.jpg"
+    path = "/home/user/Pictures/wallhaven/wallpaper.jpg"
 
 [widget.battery]
 display_mode = "graphic"
@@ -363,8 +392,22 @@ display_mode = "graphic"
 [widget.brightness]
 show_label = false
 
+[widget.screen-solo]
+glyph = "device-desktop"
+tooltip = "只留当前显示器 / 全部打开（右键：全部打开）"
+type = "custom_button"
+
+    [widget.screen-solo.actions]
+    left = "exec /home/user/.local/bin/solo-display"
+    right = "exec /home/user/.local/bin/solo-display all"
+
 [widget.tray]
 drawer = true
 
 [widget.volume]
 show_label = false
+
+[widget."xendr1a/niri-displays:bar".actions]
+right = "panel-toggle control-center monitor"
+scroll_down = "brightness-down"
+scroll_up = "brightness-up"
