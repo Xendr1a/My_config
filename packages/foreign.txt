@@ -1,9 +1,13 @@
 baidunetdisk-bin
 clash-verge-rev-bin
-fcitx5-qingjian-git
+deepseek-harness-desktop
+drawio-desktop-git
+drm_info-git
+fuck
 google-chrome
-hermes-agent-bin
-linuxqq-appimage
+hermes-agent
+librepods
+linuxqq
 linuxqq-wayland-fix
 lyrune-bin
 neofetch-git

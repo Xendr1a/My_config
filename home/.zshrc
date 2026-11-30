@@ -30,7 +30,7 @@ export all_proxy=socks5://127.0.0.1:7897
 # 本地开发服务直连；保留已有例外。
 typeset -aU __proxy_bypass
 __proxy_bypass=(localhost 127.0.0.1 ::1 "${(@s:,:)no_proxy}" "${(@s:,:)NO_PROXY}")
-export no_proxy="${(j:,:)__proxy_bypass:#}"
+export no_proxy="${(j:,:)${(@)__proxy_bypass:#}}"
 export NO_PROXY="$no_proxy"
 unset __proxy_bypass
 
@@ -47,6 +47,8 @@ if (( __have_tty )); then
     # Oh My Zsh
     export ZSH="/usr/share/oh-my-zsh"
     ZSH_CUSTOM="$HOME/.oh-my-zsh/custom"
+    # 重载时保留补全路径的顺序和唯一性，让 Oh My Zsh 复用缓存。
+    typeset -gU fpath
 
     # Theme
     ZSH_THEME="powerlevel10k/powerlevel10k"
@@ -85,25 +87,43 @@ if (( __have_tty )); then
     # User aliases
     alias vim="nvim"
     alias vi="nvim"
-    alias ls="ls --color=auto"
-    alias ll="ls -la"
-    alias la="ls -A"
+
+    if command -v eza >/dev/null 2>&1; then
+        # Omarchy 的长列表：表头、目录优先、Nerd Font 图标。
+        alias ls='eza -lh --group-directories-first --icons=auto'
+        alias ll='ls -aa'
+        alias la='ls -a'
+    else
+        alias ls='ls --color=auto'
+        alias ll='ls -la'
+        alias la='ls -A'
+    fi
 
     # fzf：Ctrl+R 历史、Ctrl+T 文件、Alt+C 跳目录、**<Tab> 补全
     if command -v fzf >/dev/null 2>&1; then
+        if [[ -z ${FZF_CTRL_T_OPTS:-} ]] && command -v bat >/dev/null 2>&1; then
+            export FZF_CTRL_T_OPTS="--preview 'if [ -d {} ]; then ls -1A --color=always -- {}; else bat --color=always --paging=never --style=numbers --line-range=:200 -- {}; fi'"
+        fi
         source <(fzf --zsh)
     fi
 
     # p10k 配置
     [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
 
-    # 可选工具：未安装时不影响 shell 启动。
+    # thefuck 生成的函数会读取当前 shell 的历史，只在第一次调用时加载。
     if command -v thefuck >/dev/null 2>&1; then
-        eval "$(thefuck --alias)"
+        function fuck {
+            local definition
+            definition=$(command thefuck --alias fuck) || return
+            unfunction fuck
+            eval "$definition" || return
+            (( $+functions[fuck] )) || return 1
+            fuck "$@"
+        }
     fi
 
-    # Oh-my-pi（本机未装则跳过）
-    if command -v omp >/dev/null 2>&1; then
+    # Arch 包自带 _omp，compinit 已注册。独立安装时才从 omp 生成补全。
+    if [[ -z ${_comps[omp]-} ]] && command -v omp >/dev/null 2>&1; then
         eval "$(omp completions zsh)"
     fi
 fi

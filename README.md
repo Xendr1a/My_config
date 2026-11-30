@@ -29,18 +29,9 @@
 
 - 合成器 **niri 26.04**（滚动式列布局）；桌面 Shell **Noctalia v5**（`extra/noctalia`，二进制 `noctalia`）
 - 登录器 **greetd + noctalia-greeter**（`/etc/greetd/config.toml`），`sddm` 已 disabled
-<!-- doctor:begin environment -->
-- 机型 **COLORFUL G16 24**，主机名 `Xen`
-- 显示：`eDP-1` **2560x1600@240** scale 1.5（BOE，位置 x=5440 y=-700）；`HDMI-A-1` **1920x1080@240** scale 1（PNP(SAC)，位置 x=3520 y=360）
-- 背光：内置屏 `/sys/class/backlight/nvidia_0`；外接屏 `HDMI-A-1` 走 `ddcutil` VCP `0x10`
-- 场景：`~/.local/bin/scene`，`Mod+Shift+W` write / `Mod+Shift+D` present / `Mod+Shift+T` ctf；命名工作区 `写作`、`打题` 固定 `HDMI-A-1`
-- 终端 **alacritty**（真机已装：`alacritty`、`foot`）
-<!-- doctor:end environment -->
-
-- 显示布局与热插拔由 Noctalia 的 `niri-displays` 面板维护，写在 `niri/outputs.kdl`（不用 kanshi）
-- shell zsh + oh-my-zsh（`/usr/share/oh-my-zsh`）+ powerlevel10k
-- 输入法 fcitx5，当前默认 `pinyin`，保留 `qingjian`；X11/Java 应用走 xwayland-satellite
-- 终端启动即进 tmux：`alacritty` 的 `[terminal.shell]` 直接 `tmux new-session -A -s Xendr1a`，`.zshrc` 里不再 attach
+- 显示：内屏 `eDP-1` 2240x1400@60.002、缩放 1.166667、启用 VRR。外接 HKC G27H2Max 2560x1440@200、缩放 1。显示参数和热插拔档位统一由 [kanshi](kanshi/config) 管理。
+- 默认终端 Kitty，使用 CaskaydiaCove Nerd Font Mono 11 pt、Noctalia 配色、85% 背景不透明度和 Niri 原生模糊。Shell 使用 zsh + oh-my-zsh（`/usr/share/oh-my-zsh`）+ powerlevel10k。
+- 输入法 fcitx5，当前默认 `pinyin`；X11/Java 应用走 xwayland-satellite
 - 代理统一 `127.0.0.1:7897`（Clash Verge）；防火墙 firewalld（`nftables.service` 未启用）
 
 ## 环境自检（doctor）
@@ -115,7 +106,8 @@ niri（`Super` 即 Mod）：
 
 | 键 | 作用 |
 |---|---|
-| `Mod+T` | 终端 |
+| `Mod+E` | 打开 Nautilus 文件管理器 |
+| `Mod+T` | 打开 Kitty |
 | `Mod+D` / `Mod+B` | Noctalia 启动器 / 剪贴板面板 |
 | `Super+Alt+L` | 锁屏；`Mod+O` overview |
 | `Mod+H/J/K/L` | 焦点：左/下/上/右（加 `Ctrl` 变成移动） |
@@ -134,7 +126,7 @@ niri（`Super` 即 Mod）：
 
 截图分两套：`Print` 系走 niri 内置，快，适合立刻要图；`Mod+Shift+S` 和 `Mod+Shift+O` 的选区也走 niri 截图 UI（选区期间冻结画面，grim + slurp 是实时画面，不冻结），选完再由 satty 标注或 tesseract 识别。`Mod+Shift+S` 存盘到 `~/Pictures/Screenshots`，只保留最近 200 张（`SCREENSHOT_KEEP` 可改，0 = 不清理），niri 自带 `Print` 存的图也计入。脚本在 `local/bin/screenshot-annotate`、`local/bin/ocr-region`。
 
-Manggo 的安装、快捷键、自启和截图故障处理见 [Manggo 使用说明](docs/manggo.md)。快捷键由 niri 注册，截图使用 wlr Portal，屏幕共享保留 GNOME 后端。
+Manggo 的截图快捷键通过本地 Tesseract 识别选区。应用内截图使用 wlr Portal，屏幕共享在 Portal 启动时按 `niri;gnome;`（Niri 优先、GNOME 后备）选择后端。手写顺序保持到明确选预设为止；选「仅 GNOME」会写入 `gnome;`，再选「Niri 优先，GNOME 后备」会写入完整的 `niri;gnome;`，不会只留一个 `niri;`。 [Manggo 安装与故障处理](docs/manggo.md) · [屏幕共享验收与回退](docs/screencast-acceptance.md)
 
 tmux：前缀 `Ctrl+x`（连按两次透传字面 `Ctrl+x`；另有兼容前缀 `Ctrl+b`）。新建窗口 `Ctrl+x` `c`，横向分割 `-`，纵向 `|`。默认开鼠标，选中即复制到系统剪贴板。
 
@@ -154,20 +146,25 @@ Orca 内的 `Ctrl+W` 会关闭应用标签页，窗口操作使用上面的 `<le
 
 补全 nvim-cmp + pyright；保存时 conform.nvim 调 black + isort；诊断只显示 ERROR。Markdown / rst / diff 不做全局行尾空白清理，保留有语义的空格。
 
+## 终端与文件浏览
+
+- `Super+T` 打开 Kitty。用 `Ctrl` + 左键单击纯文本 URL 或 OSC 8 超链接，交给系统默认处理器。字体、透明度、模糊和鼠标设置在 `kitty/kitty.conf`，配色由 Noctalia 管理。 [终端切换与回退](docs/kitty-terminal.md)
+- 交互式 Zsh 有 `eza` 时，`ls` 显示表头、颜色和 Nerd Font 图标，目录优先。`la` 含隐藏项，`ll` 还显示 `.` 和 `..`。`command ls` 可以直接使用 GNU `ls`。
+- `Ctrl+T` 用 `fzf` 搜文件和目录。文件右侧预览前 200 行，使用 `bat` 高亮，目录则显示内容列表。已打开的 tmux 窗格用 `source ~/.zshrc` 加载更新。
+- `fuck` 在第一次调用时初始化。Oh My Pi 的 `omp` 补全优先用软件包提供的版本。
+- `git diff` 在交互终端用 Delta 显示行号，终端宽度达到 120 列时左右对照。Git 会查找 `PATH` 和 `~/.local/bin/delta`，找不到时输出原始差异。
+- `Super+E` 用 `nautilus --new-window` 打开文件管理器窗口，可从侧栏查看、挂载和弹出可移动设备，也支持鼠标拖拽。需要在终端浏览时可以运行 `yazi`，`s` 搜文件名，`Shift+S` 搜文件内容。
+- 应用通过 Portal 请求打开或保存文件时使用 GTK 对话框。 [niri Portal 路由](docs/manggo.md#niri-portal-路由)
+
 ## 装机
 
 ```shell
-# 1. 装包：packages/official.txt 与 packages/foreign.txt 是本机实际包清单，重新装机时按它补
-./tool/mycfg-pkgs install      # 打印缺哪些、怎么装（不执行）
-# 关键几项（其余见清单）：
-sudo pacman -S niri noctalia noctalia-greeter-git greetd xwayland-satellite alacritty tmux neovim \
-               zsh fcitx5 fcitx5-chinese-addons fcitx5-qt fcitx5-gtk fcitx5-qingjian-git \
-               kanshi swaybg firejail pwndbg qt6ct jq satty fzf wl-clipboard \
-               tesseract tesseract-data-chi_sim tesseract-data-eng \
-               xdg-desktop-portal-gnome xdg-desktop-portal-gtk xdg-desktop-portal-wlr
-# 非官方仓库：oh-my-zsh-git（提供 /usr/share/oh-my-zsh）、yay、niri-display-settings-git、manggo（翻译，可选）
-# powerlevel10k 走 zsh-theme-powerlevel10k-git；zsh-autosuggestions / zsh-syntax-highlighting 也在 official 清单
-# p10k instant prompt 需要 ~/.p10k.zsh（MANIFEST 里 home 之外的 p10k/.p10k.zsh）
+# 1. 装包
+sudo pacman -S niri noctalia kanshi greetd extra/noctalia-greeter xwayland-satellite xorg-xwayland kitty nautilus tmux neovim \
+               zsh fcitx5 fcitx5-chinese-addons fcitx5-qt fcitx5-gtk \
+               swaybg firejail pwndbg qt6ct ttf-cascadia-code-nerd eza fzf bat git-delta xdg-utils
+# 非官方仓库：oh-my-zsh-git（提供 /usr/share/oh-my-zsh）、fuck（= thefuck）
+# powerlevel10k / zsh-autosuggestions / zsh-syntax-highlighting 放在 ~/.oh-my-zsh/custom/（git clone）
 
 # 2. 取仓库并安装（本机就是这套配置的源）
 git clone https://github.com/Xendr1a/My_config && cd My_config
@@ -175,9 +172,13 @@ git clone https://github.com/Xendr1a/My_config && cd My_config
 ./install.sh --apply    # 真正写入（root 条目仍只打印 sudo 命令）
 
 # 3. 收尾
-./tool/mycfg-post           # 从 MANIFEST 打印后续步骤
-./tool/mycfg-post --apply   # 执行 chmod 与 tmux 链接；systemctl 命令仍需自己跑
+./tool/mycfg-post           # 只打印后续步骤和计划，不改运行态
+./tool/mycfg-post --apply   # 在用户图形会话中执行：修复权限与 tmux 链接、关闭 GTK 最近文件记录；Noctalia IPC 可用时定向合并顶栏入口并先备份。systemctl 命令仍需自己跑
 ```
+
+`install.sh --apply` 结尾只以计划模式运行收尾，不会自动做 Noctalia IPC 合并；要落地必须在安装后单独运行 `./tool/mycfg-post --apply`。
+
+若 `~/.tmux.conf` 或 `~/.tmux.conf.local` 已有其他配置，收尾脚本会保留原文件，执行其余收尾步骤，并提示 tmux 链接待处理。需要切换到仓库的 tmux 配置时，可以先备份并移走冲突的入口，再运行 `./tool/mycfg-post --apply`。
 
 `install.sh` 不会碰 `archive/`。装完想确认有没有漏同步：
 
@@ -186,9 +187,13 @@ git clone https://github.com/Xendr1a/My_config && cd My_config
 ./tools/check-sync.sh niri     # 只看匹配项
 ```
 
-安装默认保留 MANIFEST 中标记为 `state` 的已有文件（Noctalia settings、fcitx5 profile），缺失时才初始化。只有明确恢复留档状态时才用 `./install.sh --apply --restore-state`；该选项会覆盖现有状态。
+`install.sh --apply` 成功后会在 `${XDG_STATE_HOME:-$HOME/.local/state}/my_config/repo` 写入一行 `repo=本次 checkout 的绝对路径`（同目录临时文件原子替换）。已安装的 `mycfg-desktop` 和 Noctalia 面板据此定位仓库，不再默认假设 `~/Projects/My_config`。换 checkout 后重新运行新路径的 `./install.sh --apply` 即可重绑，维护页的「工作区」显示实际写入目标和来源；记录指向已移走的目录时会明确报错，不会改写到别的检出。`MYCONFIG_REPO` 仍可单次显式覆盖，旧安装没有记录时继续回退到 `~/Projects/My_config`。
+
+安装默认保留 MANIFEST 中标记为 `state` 的已有文件（Noctalia settings、fcitx5 profile，以及 Noctalia 生成的 niri / Alacritty / Kitty 主题），缺失时才初始化。只有明确恢复留档状态时才用 `./install.sh --apply --restore-state`；该选项会覆盖现有状态。
 
 `environment.d/` 里的变量要重新登录才对 niri 启动的应用生效。
+
+`install.sh` 的计划和 `--apply` 都会处理默认应用：只给 `mimeapps.list` 里还没有的网页协议（`http`/`https`/`text/html`）、目录和 `mailto` 键补默认，已有用户选择和其他 MIME 组不动。网页统一用已记录在 `packages/foreign.txt` 的 Chrome，目录用 Nautilus；本机已有的 `userapp-*` Thunderbird 邮件选择保留，空环境用 `org.mozilla.Thunderbird.desktop`。没有 `xdg-mime` 时该步会提示，不影响其余安装。
 
 greetd 的两个文件（`/etc/greetd/config.toml`、`/etc/pam.d/greetd`）装完都不需要重启 greetd：前者在 greetd 下次启动时读，后者每次认证都重读一遍。**不要在图形会话里跑 `systemctl restart greetd`** —— greeter 会去抢 `vt = 1`，把当前 niri 会话挤成 inactive：桌面消失、进程还在，再登录会被 `niri-session` 的 `A niri session is already running.` 挡在门外。真要立刻生效，等登出到登录界面之后再重启。万一已经踩了：`loginctl list-sessions` 找到自己那个 seat0 会话，切到另一块 VT 跑 `loginctl activate <会话号>`；同一块 VT 被 greeter 占着就先 `sudo systemctl stop greetd`。
 
@@ -213,36 +218,45 @@ greetd 的两个文件（`/etc/greetd/config.toml`、`/etc/pam.d/greetd`）装�
 只记包名不记版本。三档用法：
 
 ```bash
-./tool/mycfg-pkgs check            # 缺哪些、哪些装了但没记录
+./tool/mycfg-pkgs check            # 缺哪些、哪些显式安装的包没记录
 ./tool/mycfg-pkgs write --apply    # 按当前机器重写清单（默认只预览 diff）
 ./tool/mycfg-pkgs install          # 打印补齐命令，不执行
 ```
 
-换机器或重装后先运行 `tool/mycfg-pkgs install` 并手动执行它打印的装包命令，再运行 `./install.sh`。`install.sh` 结尾会自动提示缺包数量。
+已作为依赖安装的包也算已安装。未记录只统计两份清单都没列出的显式安装包。
 
-## 外接显示器（Noctalia niri-displays 面板）
+换机器或重装时，先按说明用包管理器安装 Manggo（2026-11-30 查询 AUR 为 1.3.10-1，以安装时为准，不固定版本），再运行 `tool/mycfg-pkgs install` 并执行它打印的装包命令。最后运行 `./install.sh`，脚本结尾会提示缺包数量。 [Manggo 安装说明](docs/manggo.md)
 
-本机不用 kanshi：输出布局由 Noctalia 的 `niri-displays` 插件（`niri-display-settings-git`）管理，右上角显示器图标就是面板。
+这台机器的 `eza` 和 `delta` 目前位于 `~/.local/bin`，来自校验过的 Arch 官方包。`mycfg-pkgs check` 通过 pacman 查询软件包，因此这两个用户级安装仍显示为缺包。重装时可按清单安装官方软件包，由 pacman 管理更新。
 
-- `niri/config.kdl` 里没有 `output` 块，只有 `include "outputs.kdl"`；面板每次改动都会重写 `~/.config/niri/outputs.kdl`（已收进 MANIFEST，标记 `state`）
-- 关闭（off）状态不写进 `outputs.kdl`，避免拔掉外接屏后一个可用输出都没有
-- `~/.config/niri/displays-policy.json` 是面板策略：`{"focus_external":true,"internal_off_with_external":true}` = 接外接屏时关内屏、焦点落在外接屏
-- 想要"只留当前屏 / 全部打开"又不进面板：`Mod+Shift+M` 跑 `local/bin/solo-display`（toggle，可带 `solo` / `all` 参数，依赖 `niri msg -j` + `jq`）
+## 外接显示器（kanshi）
 
-手动改 `outputs.kdl` 也能生效，但下次在面板里动一下就会被覆盖。
+| profile | 触发 | 结果 |
+|---|---|---|
+| `docked-dp1` | 内屏和 DP-1 已连接 | 仅启用 `DP-1`，位置 `0,0` |
+| `docked-dp2` | 内屏和 DP-2 已连接 | `DP-2` 在左 `0,0`，`eDP-1` 在右 `2560,0`，内屏启用 VRR |
+| `mobile` | 仅内屏已连接 | 启用 `eDP-1`，位置 `0,0`，启用 VRR |
+
+[`kanshi/config`](kanshi/config) 的顶层 `output` 给档位中列出的输出提供默认值。档位按已连接的整组输出匹配，关闭的内屏也参与匹配。`mobile` 显式 `enable`，从 `docked-dp1` 拔线后会重新启用内屏。niri 的 `focus-at-startup` 使启动时优先聚焦已连接的外屏。
+
+开盖启动时，niri 先以首选模式、自动缩放和自动定位启用已接屏幕，随后由 `kanshi.service` 应用匹配档位。niri 重载时如果输出配置有改动，会清除运行时的输出设置。两份配置一起更新时，等 niri 重载成功后运行 `systemctl --user restart kanshi.service`，再用 `kanshictl status` 和 `niri msg outputs` 核对。停止 kanshi 后，已应用的输出设置仍会留在当前 niri 会话中。
 
 ## Noctalia v5
 
 - 启动：niri `spawn-at-startup "noctalia"`；IPC 一律 `noctalia msg ...`（旧的 `qs -c noctalia-shell ipc call ...` 已失效）
-- `~/.config/noctalia/config.toml`：声明式配置——backdrop、启动器/剪贴板面板里把 Tab 映射到 Up/Down
-- `~/.local/state/noctalia/settings.toml`：运行时状态，**优先级高于 config.toml**。GUI 里改任何设置（换壁纸、调动画、开关组件）都会整份重写它，所以它一直在漂。改完设置同步进仓库：
+- niri 启动时也运行 `swaybg` 来显示兜底壁纸，避免等待 Noctalia 加载时看到黑屏。换机器时把 [`niri/config.kdl`](niri/config.kdl) 里的图片路径改为实机路径。
+- `~/.config/noctalia/config.toml`：声明式配置——backdrop、启动器/剪贴板面板里把 Tab 映射到 Up/Down、空闲时锁屏/熄屏但不自动挂起的长期默认
+- `~/.local/state/noctalia/settings.toml`：运行时状态，**优先级高于 config.toml**。GUI 里改任何设置（换壁纸、调动画、开关组件）都会整份重写它，所以它一直在漂。仓库里的这份是**新装种子**：只在文件缺失时初始化，空闲默认锁屏/熄屏、不自动挂起；已有运行态不会被整份覆盖。改完设置同步进仓库：
 
   ```shell
   cp ~/.local/state/noctalia/settings.toml noctalia/settings.toml
   ```
 
+- 升级已有机器时，先 `./install.sh --apply` 复制清单文件；它结尾只以计划模式运行 `tool/mycfg-post`，不会合并 Noctalia 运行态。之后单独运行 `./tool/mycfg-post --apply`，才会在 Noctalia IPC 可用时调用 `tool/mycfg-noctalia-entry apply`，只定向合并顶栏「桌面管理」入口和退役的防休眠快捷项，先写入备份再逐项校验，其他顶栏部件、顺序、布局和快捷方式不动。没有 IPC 时安装仍成功，并打印登录后要跑的命令；不会写整份旧 state。备份默认在 `${XDG_STATE_HOME:-$HOME/.local/state}/my_config/noctalia-entry/`。
+
 - overview 背景要 `backdrop.enabled=true`（config 和 state 两处都要）+ niri 里 `match namespace="^noctalia-backdrop"`
 - 声明式的值"不生效"时，先 grep state 那份
+- 顶栏左端的「桌面管理」打开独立浮动面板，提供显示档位、桌面集成和维护检查。也可运行 `mycfg-desktop open`。控制中心保留 Noctalia 原生防休眠。 [部署、终端命令与回退](docs/desktop-panel.md)
 
 ## 输入法
 
@@ -280,7 +294,21 @@ ThinkPad Fn+麦克风键默认的 `audio-micmute` trigger 状态不同步，这�
 
 ## Java / X11 应用
 
-`environment.d/java-awt.conf` 给 `_JAVA_AWT_WM_NONREPARENTING=1`（niri 这种非重父化合成器下防 Swing 窗口空白），`environment.d/xwayland-satellite.conf` 给 `DISPLAY=:0`，让 HMCL 这类还依赖 X11 的程序找到 xwayland-satellite。
+`niri-session` 通过用户服务启动 `niri --session`。Niri 选择可用的 X11 显示编号，将 `DISPLAY` 传给它启动的程序，并在会话启动时导入用户 systemd 和 D-Bus。首次有 X11 客户端连接时，Niri 按需启动 `xwayland-satellite` 和 XWayland，因此新装需要 `xwayland-satellite` 与 `xorg-xwayland` 两个包。HMCL 的包装器和应用菜单入口都继承会话的 `DISPLAY`。`environment.d/java-awt.conf` 和包装器为 Java 设置 `_JAVA_AWT_WM_NONREPARENTING=1`，避免 Swing 窗口空白。 [Niri 的 XWayland 集成](https://niri-wm.github.io/niri/Xwayland.html) · [Niri 26.04 会话导出](https://github.com/niri-wm/niri/blob/v26.04/src/main.rs)
+
+从有固定编号的版本升级时，先备份 `~/.local/bin/hmcl-bin` 和已有的 `~/.config/environment.d/xwayland-satellite.conf`。运行 `./install.sh --apply` 更新包装器，再按[迁移流程](#迁移)执行 `tool/mycfg-migrate run --apply`。普通安装是覆盖复制，旧文件由迁移清理。迁移仅删除与仓库退役版内容一致的普通文件。内容有改动的文件和符号链接会保留，需手动检查它们是否仍为 Niri 设置固定编号。
+
+已有机器可用 `journalctl --user -u niri.service -b -g 'listening on X11 socket'` 查 Niri 选择的编号，用 `systemctl --user is-enabled xwayland-satellite.service` 和 `systemctl --user is-active xwayland-satellite.service` 查旧单元。若它是为 Niri 单独启用的，运行 `systemctl --user disable xwayland-satellite.service` 可取消下次启动。若仍有应用连着旧服务，等退出这些应用或结束旧会话后再停服务。其他合成器使用的服务应按其会话配置处理。
+
+当前 Niri 会话中，可以让 Niri 的子进程用它自己的 `DISPLAY` 更新服务启动环境，无需重启合成器或已有的 X11 客户端。在该 Niri 会话的终端运行：
+
+```shell
+niri msg action spawn -- dbus-update-activation-environment --systemd DISPLAY
+systemctl --user show-environment | grep '^DISPLAY='
+systemd-run --user --wait --pipe --collect /usr/bin/xprop -root
+```
+
+导入命令由 Niri 异步启动。核对 systemd 中的编号与当前 Niri 日志一致后，再启动新的应用。如果只需回退包装器，复制备份到 `~/.local/bin/hmcl-bin` 即可。如果只需撤销旧单元的停用，在确认原单元曾启用、且它使用的编号可用后运行 `systemctl --user enable --now xwayland-satellite.service`。恢复备份的环境文件会在用户管理器下次读取 `environment.d` 时重新提供原值。若再次登录 Niri，会话启动仍会导出 Niri 自行选出的编号。
 
 ## CTF 样本沙箱（ctfdbg / ctfrun）
 

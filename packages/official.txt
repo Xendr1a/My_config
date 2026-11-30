@@ -20,8 +20,8 @@ debugedit
 docker
 dosfstools
 efibootmgr
-extra-cmake-modules
-fakeroot
+espeak-ng
+eza
 fcitx5
 fcitx5-breeze
 fcitx5-chinese-addons
@@ -39,7 +39,10 @@ firejail
 firewalld
 fuzzel
 fzf
-ghostscript
+ghidra
+gimp
+git-delta
+github-cli
 go
 greetd
 grub
@@ -51,6 +54,11 @@ intel-media-driver
 intel-ucode
 jre-openjdk
 kanshi
+kdenlive
+kitty
+labwc
+layer-shell-qt
+libfprint
 libpulse
 libva-intel-driver
 libvpl
@@ -68,7 +76,7 @@ networkmanager
 niri
 nlohmann-json
 noctalia
-noctalia-greeter-git
+noctalia-greeter
 noto-fonts
 noto-fonts-cjk
 noto-fonts-emoji

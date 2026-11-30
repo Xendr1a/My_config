@@ -1,17 +1,21 @@
 # TSV：仓库路径、安装路径、权限(user/root)、说明四个必填字段；可选第五字段 state 表示运行时状态（check-sync 不计内容漂移，缺失仍失败）
-niri/config.kdl	~/.config/niri/config.kdl	user	niri 主配置：键位、启动项（输出布局在 outputs.kdl）
-niri/noctalia.kdl	~/.config/niri/noctalia.kdl	user	niri 焦点框/边框配色
+niri/config.kdl	~/.config/niri/config.kdl	user	niri 主配置：启动焦点、键位、启动项
+niri/noctalia.kdl	~/.config/niri/noctalia.kdl	user	Noctalia 生成的 niri 焦点框/边框配色，缺失时初始化	state
 niri/outputs.kdl	~/.config/niri/outputs.kdl	user	输出布局：由 Noctalia niri-displays 面板生成	state
 niri/displays-policy.json	~/.config/niri/displays-policy.json	user	niri-displays 面板的策略（插外接屏时关内屏）	state
-xdg-desktop-portal/niri-portals.conf	~/.config/xdg-desktop-portal/niri-portals.conf	user	niri Portal：截图 wlr、录屏 GNOME、访问授权 GTK
-autostart/Manggo.desktop	~/.config/autostart/Manggo.desktop	user	Manggo 登录自启（应用管理，保留已有设置）	state
-alacritty/	~/.config/alacritty/	user	终端 + noctalia 主题
-foot/	~/.config/foot/	user	foot 终端：Dragon Mist 配色与字体
+xdg-desktop-portal/niri-portals.conf	~/.config/xdg-desktop-portal/niri-portals.conf	user	niri Portal：文件选择、访问授权和通知 GTK，截图 wlr，屏幕共享优先 niri
+autostart/com.pylogmon.Manggo.desktop	~/.config/autostart/com.pylogmon.Manggo.desktop	user	Manggo 登录自启（应用管理，保留已有设置）	state
+alacritty/alacritty.toml	~/.config/alacritty/alacritty.toml	user	终端主配置
+alacritty/themes/noctalia.toml	~/.config/alacritty/themes/noctalia.toml	user	Noctalia 生成的 Alacritty 配色，缺失时初始化	state
+alacritty/themes/dragon-mist.toml	~/.config/alacritty/themes/dragon-mist.toml	user	Dragon Mist 配色（非默认主题）
+kitty/kitty.conf	~/.config/kitty/kitty.conf	user	默认终端：字体、透明度、模糊、鼠标开链接
+kitty/themes/noctalia.conf	~/.config/kitty/themes/noctalia.conf	user	Noctalia 生成的 Kitty 配色，缺失时初始化	state
+foot/	~/.config/foot/	user	foot 终端（非默认）：字体、Noctalia 配色与 Dragon Mist 主题
 fontconfig/fonts.conf	~/.config/fontconfig/fonts.conf	user	字体渲染
 gtk-3.0/settings.ini	~/.config/gtk-3.0/settings.ini	user	GTK3 暗色
 gtk-4.0/settings.ini	~/.config/gtk-4.0/settings.ini	user	GTK4 暗色
 environment.d/	~/.config/environment.d/	user	登录级环境变量（重新登录生效）
-kanshi/config	~/.config/kanshi/config	user	外接屏 profile（docked-dp1 / docked-dp2 / mobile）
+kanshi/config	~/.config/kanshi/config	user	显示参数与热插拔档位（docked-dp1 / docked-dp2 / mobile）
 fcitx5/config	~/.config/fcitx5/config	user	输入法快捷键与行为
 fcitx5/profile	~/.config/fcitx5/profile	user	输入法组与当前默认输入法	state
 fcitx5/conf/chttrans.conf	~/.config/fcitx5/conf/chttrans.conf	user	输入法组件配置
@@ -23,7 +27,8 @@ fcitx5/conf/pinyin.conf	~/.config/fcitx5/conf/pinyin.conf	user	输入法组件�
 fcitx5/conf/punctuation.conf	~/.config/fcitx5/conf/punctuation.conf	user	输入法组件配置
 fcitx5/conf/spell.conf	~/.config/fcitx5/conf/spell.conf	user	输入法组件配置
 noctalia/config.toml	~/.config/noctalia/config.toml	user	noctalia v5 声明式配置
-noctalia/settings.toml	~/.local/state/noctalia/settings.toml	user	noctalia 运行时状态（GUI 改写、壁纸轮换，会漂）	state
+noctalia/settings.toml	~/.local/state/noctalia/settings.toml	user	noctalia 运行时状态（GUI 改写、壁纸轮换，会漂）；新装种子仅锁屏/熄屏，不自动挂起	state
+noctalia/plugins/mycfg-desktop/	~/.local/share/noctalia/plugins/mycfg-desktop/	user	My_config 桌面管理顶栏入口和浮动面板
 tmux/.tmux.conf	~/.config/tmux/.tmux.conf	user	oh-my-tmux 上游主文件，别直接改
 tmux/.tmux.conf.local	~/.config/tmux/.tmux.conf.local	user	本地自定义（前缀 Ctrl+x，兼容 Ctrl+b）
 tmux/tmux.sh	~/.config/tmux/tmux.sh	user	旧的开机自启脚本（当前未启用）
@@ -42,20 +47,26 @@ local/bin/hmcl-bin	~/.local/bin/hmcl-bin	user	HMCL 的 java/xwayland 包装
 local/bin/mailsend	~/.local/bin/mailsend	user	命令行发信：复用 Thunderbird 凭据（password / Gmail XOAUTH2），不落明文密码
 local/bin/screenshot-annotate	~/.local/bin/screenshot-annotate	user	区域截图 + satty 标注，Enter 复制并存盘
 local/bin/ocr-region	~/.local/bin/ocr-region	user	区域截图 OCR（chi_sim+eng）到剪贴板
-local/bin/solo-display	~/.local/bin/solo-display	user	只留焦点显示器 / 全部打开（toggle，依赖 jq）
+local/bin/manggo-screenshot-translate	~/.local/bin/manggo-screenshot-translate	user	冻结画面，选区 OCR 后交给 Manggo 翻译
+local/bin/mycfg-desktop	~/.local/bin/mycfg-desktop	user	桌面管理命令与确认回退入口
+local/lib/mycfg-desktop/	~/.local/lib/mycfg-desktop/	user	显示、Portal、默认应用与维护检查
 local/bin/Manggo	~/.local/bin/Manggo	user	Manggo 包装器：包内容解在 ~/opt/manggo，参数透传给 bin/Manggo
+local/bin/solo-display	~/.local/bin/solo-display	user	只留焦点显示器 / 全部打开（toggle，依赖 jq）
+local/bin/scene	~/.local/bin/scene	user	场景切换：写作/演示/打题（打题=题目目录+工具箱 Web 界面），同键再按退出并还原
 local/bin/steam-fix	~/.local/bin/steam-fix	user	Steam 启动修复：清 pipe 死锁 + 软件渲染跑 UI（niri/Xwayland）
 local/bin/steam-gldriverquery-guard	~/.local/bin/steam-gldriverquery-guard	user	清掉卡死烧 CPU 的 gldriverquery（看门狗前台循环）
-local/bin/scene	~/.local/bin/scene	user	场景切换：写作/演示/打题（打题=题目目录+工具箱 Web 界面），同键再按退出并还原
-systemd/user/steam-gldriverquery-guard.service	~/.config/systemd/user/steam-gldriverquery-guard.service	user	上面那个看门狗随图形会话启动
 micmute-led/micmute-led-sync.sh	~/.local/bin/micmute-led-sync.sh	user	麦克风静音 LED 同步脚本
 micmute-led/micmute-led-sync.service	~/.config/systemd/user/micmute-led-sync.service	user	对应 user 服务
 systemd/user/kanshi.service	~/.config/systemd/user/kanshi.service	user	kanshi 随图形会话启动
+systemd/user/niri-screenshare.service.d/10-mycfg-no-portal-config.conf	~/.config/systemd/user/niri-screenshare.service.d/10-mycfg-no-portal-config.conf	user	可选 niri-screenshare 后端禁止改写通用 Portal 路由
 systemd/user/hermes-gateway.service	~/.config/systemd/user/hermes-gateway.service	user	Hermes gateway 单元（上游安装器写入，hermes update 会重写，漂了以实机为准）
 systemd/user/hermes-gateway.service.d/launch.conf	~/.config/systemd/user/hermes-gateway.service.d/launch.conf	user	gateway 用 /usr/bin/hermes wrapper 启动（覆盖单元里的 ExecStart）
 systemd/user/hermes-gateway.service.d/proxy.conf	~/.config/systemd/user/hermes-gateway.service.d/proxy.conf	user	gateway 转发走本机 7897 代理
 systemd/user/hermes-gateway.service.d/computer-use-wayland.conf	~/.config/systemd/user/hermes-gateway.service.d/computer-use-wayland.conf	user	Hermes computer-use 启用 Wayland
 systemd/user/hermes-gateway.service.d/override.conf	~/.config/systemd/user/hermes-gateway.service.d/override.conf	user	Hermes OOMPolicy=continue
+systemd/user/steam-gldriverquery-guard.service	~/.config/systemd/user/steam-gldriverquery-guard.service	user	上面那个看门狗随图形会话启动
+systemd/user/doctor-daily.service	~/.config/systemd/user/doctor-daily.service	user	doctor 每日巡检（oneshot，读真机写 ~/.local/state/doctor/）
+systemd/user/doctor-daily.timer	~/.config/systemd/user/doctor-daily.timer	user	每天 07:00 触发上面那个 service（Persistent 补跑）
 micmute-led/90-micmute-led.rules	/etc/udev/rules.d/90-micmute-led.rules	root	LED 文件权限
 system-files/etc/greetd/config.toml	/etc/greetd/config.toml	root	登录器（greetd + noctalia-greeter）
 system-files/etc/environment	/etc/environment	root	输入法环境变量
@@ -68,5 +79,3 @@ system-files/etc/udev/rules.d/50-nuphy.rules	/etc/udev/rules.d/50-nuphy.rules	ro
 system-files/etc/udev/rules.d/50-vgn-mouse.rules	/etc/udev/rules.d/50-vgn-mouse.rules	root	VGN 鼠标 hidraw 权限
 system-files/etc/udev/hwdb.d/61-battery-local.hwdb	/etc/udev/hwdb.d/61-battery-local.hwdb	root	upower 充电阈值 45/80（BAT0）
 system-files/usr/local/sbin/kvm-nat-bypass-routes.sh	/usr/local/sbin/kvm-nat-bypass-routes.sh	root	上面那个 service 的脚本
-systemd/user/doctor-daily.service	~/.config/systemd/user/doctor-daily.service	user	doctor 每日巡检（oneshot，读真机写 ~/.local/state/doctor/）
-systemd/user/doctor-daily.timer	~/.config/systemd/user/doctor-daily.timer	user	每天 07:00 触发上面那个 service（Persistent 补跑）
