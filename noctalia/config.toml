@@ -8,3 +8,32 @@ tint_intensity = 0.3
 [keybinds]
 down = ["Down", "Tab"]
 up = ["Up", "Shift+Tab", "ISO_Left_Tab", "Shift+ISO_Left_Tab"]
+
+[plugins]
+enabled = ["mycfg/desktop"]
+
+# 长期默认：空闲时锁屏、熄屏，但不自动挂起。GUI 写入的整份运行态在
+# settings.toml 中按项覆盖这里；升级不会改动已有的运行态选择。
+[idle.behavior.lock-and-suspend]
+enabled = false
+
+[bar.default]
+start = ["mycfg/desktop:launcher", "sysmon", "ram", "media"]
+
+[[control_center.shortcuts]]
+type = "wifi"
+
+[[control_center.shortcuts]]
+type = "bluetooth"
+
+[[control_center.shortcuts]]
+type = "caffeine"
+
+[[control_center.shortcuts]]
+type = "nightlight"
+
+[[control_center.shortcuts]]
+type = "notification"
+
+[[control_center.shortcuts]]
+type = "power_profile"
