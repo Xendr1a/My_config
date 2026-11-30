@@ -403,7 +403,7 @@ bsdtar -xf manggo-*.pkg.tar.zst -C ~/opt/manggo
 
 `~/.local/bin/Manggo` 只是透传包装器（`exec ~/opt/manggo/usr/lib/manggo/bin/Manggo "$@"`）。三个键位用 `spawn-sh "exec ~/.local/bin/Manggo --action …"`，因为 niri 的 `spawn` 不走 shell、PATH 里没有 `~/.local/bin`。`Manggo --list-actions` 可核对动作名。
 
-登录自启**没开**：第一次按键会自动拉起。想开机常驻就把 `autostart/Manggo.desktop` 复制到 `~/.config/autostart/`（其中 Exec 已指向包装器）。
+登录自启**没开**：第一次按键会自动拉起。想开机常驻就把 `autostart/com.pylogmon.Manggo.desktop` 复制到 `~/.config/autostart/`（其中 Exec 指向 `/usr/bin/manggo`）。
 
 Manggo 自己的设置（翻译服务、OCR 服务、语言偏好）在它 GUI 里改，配置落在 `~/.config/Manggo/`，不纳入仓库。
 
@@ -418,7 +418,7 @@ Manggo 自己的设置（翻译服务、OCR 服务、语言偏好）在它 GUI �
 | `kanshi/config` + `systemd/user/kanshi.service` | 外接屏由 Noctalia `niri-displays` 面板管理（见上一节），kanshi 已装但不用 |
 | `systemd/user/hermes-gateway*` | 本机 Hermes 由 CLI/会话直接跑，没有常驻 gateway 单元 |
 | `system-files/etc/systemd/journald.conf.d/10-size.conf` | 未落地；需要时 `sudo install -Dm644` 后 `sudo systemctl restart systemd-journald` |
-| `autostart/Manggo.desktop` | 自启没启用（首次按键会拉起 Manggo），Exec 已指向 `~/.local/bin/Manggo` |
+| `autostart/com.pylogmon.Manggo.desktop` | 自启没启用（首次按键会拉起 Manggo），Exec 指向 `/usr/bin/manggo` |
 
 截图 / OCR 链路的依赖已装齐（`satty` 0.22、`fzf`、`tesseract-data-chi_sim`、`xdg-desktop-portal-wlr`），
 `test/cases/80-capture.sh` 会现场验证：satty 的四个标志都在 `--help` 里、造图跑一遍 `chi_sim+eng` 能认出关键字。
