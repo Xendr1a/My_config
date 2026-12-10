@@ -19,6 +19,42 @@ enabled = false
 
 [bar.default]
 start = ["mycfg/desktop:launcher", "sysmon", "ram", "media"]
+margin_edge = 0
+margin_ends = 0
+radius = 0
+radius_top_left = 0
+radius_top_right = 0
+radius_bottom_left = 0
+radius_bottom_right = 0
+concave_edge_corners = true
+border_width = 0.0
+background_opacity = 0.90
+capsule = true
+capsule_opacity = 0.90
+compositor_blur = true
+contact_shadow = false
+shadow = false
+
+[theme]
+source = "community"
+community_palette = "GitHub Dark"
+mode = "dark"
+
+[shell.panel]
+control_center_placement = "floating"
+floating_offset = 4
+session_placement = "floating"
+transparency_mode = "solid"
+wallpaper_placement = "floating"
+
+[notification]
+background_opacity = 0.90
+
+[osd]
+background_opacity = 0.90
+
+[widget.tray]
+detached_panel = true
 
 [[control_center.shortcuts]]
 type = "wifi"

@@ -4,7 +4,32 @@ local augroup = vim.api.nvim_create_augroup("UserConfig", { clear = true })
 vim.api.nvim_create_autocmd("TextYankPost", {
   group = augroup,
   callback = function()
-    vim.highlight.on_yank({ higroup = "IncSearch", timeout = 200 })
+    vim.hl.on_yank({ higroup = "IncSearch", timeout = 180 })
+  end,
+})
+
+-- Restore last cursor position (replaces unmaintained nvim-lastplace)
+vim.api.nvim_create_autocmd("BufReadPost", {
+  group = augroup,
+  callback = function(ev)
+    local exclude_ft = {
+      gitcommit = true,
+      gitrebase = true,
+      hgcommit = true,
+      svn = true,
+      NvimTree = true,
+      snacks_dashboard = true,
+      help = true,
+      qf = true,
+    }
+    if vim.bo[ev.buf].buftype ~= "" or exclude_ft[vim.bo[ev.buf].filetype] then
+      return
+    end
+    local mark = vim.api.nvim_buf_get_mark(ev.buf, '"')
+    local lcount = vim.api.nvim_buf_line_count(ev.buf)
+    if mark[1] > 0 and mark[1] <= lcount then
+      pcall(vim.api.nvim_win_set_cursor, 0, mark)
+    end
   end,
 })
 

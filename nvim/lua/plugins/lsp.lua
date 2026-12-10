@@ -4,6 +4,7 @@ return {
     "williamboman/mason.nvim",
     opts = {
       ui = {
+        border = "rounded",
         icons = {
           package_installed = "✓",
           package_pending = "➜",
@@ -54,8 +55,12 @@ return {
           bmap("n", "<leader>ca", vim.lsp.buf.code_action, "Code action")
           bmap("n", "<leader>cl", vim.lsp.codelens.run, "Code lens")
           bmap("i", "<C-k>", vim.lsp.buf.signature_help, "Signature help")
-          bmap("n", "[g", vim.diagnostic.goto_prev, "Prev diagnostic")
-          bmap("n", "]g", vim.diagnostic.goto_next, "Next diagnostic")
+          bmap("n", "[g", function()
+            vim.diagnostic.jump({ count = -1, float = true })
+          end, "Prev diagnostic")
+          bmap("n", "]g", function()
+            vim.diagnostic.jump({ count = 1, float = true })
+          end, "Next diagnostic")
           bmap("n", "<space>a", vim.diagnostic.setloclist, "Diagnostics to loclist")
         end,
       })
@@ -149,13 +154,36 @@ return {
     end,
   },
 
-  -- LSP UI enhancement
+  -- Lightweight interactive winbar breadcrumbs (replaces heavy lspsaga)
   {
-    "nvimdev/lspsaga.nvim",
-    event = "LspAttach",
+    "Bekaboo/dropbar.nvim",
+    event = { "BufReadPost", "BufNewFile" },
     opts = {
-      symbol_in_winbar = { enable = true },
-      lightbulb = { enable = false },
+      bar = {
+        enable = function(buf, win, _)
+          if
+            not vim.api.nvim_buf_is_valid(buf)
+            or not vim.api.nvim_win_is_valid(win)
+            or vim.fn.win_gettype(win) ~= ""
+            or vim.wo[win].winbar ~= ""
+            or vim.bo[buf].ft == "help"
+            or vim.bo[buf].ft == "NvimTree"
+            or vim.bo[buf].ft == "snacks_dashboard"
+          then
+            return false
+          end
+          return vim.bo[buf].bt == ""
+        end,
+      },
+    },
+    keys = {
+      {
+        "<leader>;",
+        function()
+          require("dropbar.api").pick()
+        end,
+        desc = "Pick symbol in winbar",
+      },
     },
   },
 }

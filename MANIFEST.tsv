@@ -12,11 +12,13 @@ kitty/kitty.conf	~/.config/kitty/kitty.conf	user	默认终端：字体、透明�
 kitty/themes/noctalia.conf	~/.config/kitty/themes/noctalia.conf	user	Noctalia 生成的 Kitty 配色，缺失时初始化	state
 foot/	~/.config/foot/	user	foot 终端（非默认）：字体、Noctalia 配色与 Dragon Mist 主题
 fontconfig/fonts.conf	~/.config/fontconfig/fonts.conf	user	字体渲染
-gtk-3.0/settings.ini	~/.config/gtk-3.0/settings.ini	user	GTK3 暗色
-gtk-4.0/settings.ini	~/.config/gtk-4.0/settings.ini	user	GTK4 暗色
+gtk-3.0/settings.ini	~/.config/gtk-3.0/settings.ini	user	GTK3 暗色、图标、光标与字体
+gtk-4.0/settings.ini	~/.config/gtk-4.0/settings.ini	user	GTK4 暗色、图标、光标与字体
+qt6ct/qt6ct.conf	~/.config/qt6ct/qt6ct.conf	user	Qt6 外观（Noctalia 配色、Papirus-Dark 图标与 Sarasa UI 字体）
 environment.d/	~/.config/environment.d/	user	登录级环境变量（重新登录生效）
 pacman/makepkg.conf	~/.config/pacman/makepkg.conf	user	用户级 makepkg 配置（关闭 AUR 默认 debug 打包）
 yay/config.json	~/.config/yay/config.json	user	yay 用户配置（开启构建后自动清理缓存，保留默认 removemake）
+clash-verge/Script.js	~/.local/share/io.github.clash-verge-rev.clash-verge-rev/profiles/Script.js	user	Clash Verge 全局扩展脚本：强制加密 DNS、国内 DoH 分流、ipv6=false 与完整 fake-ip-filter
 kanshi/config	~/.config/kanshi/config	user	显示参数与热插拔档位（docked-dp1 / docked-dp2 / mobile）
 fcitx5/config	~/.config/fcitx5/config	user	输入法快捷键与行为
 fcitx5/profile	~/.config/fcitx5/profile	user	输入法组与当前默认输入法	state
@@ -28,6 +30,7 @@ fcitx5/conf/notifications.conf	~/.config/fcitx5/conf/notifications.conf	user	输
 fcitx5/conf/pinyin.conf	~/.config/fcitx5/conf/pinyin.conf	user	输入法组件配置
 fcitx5/conf/punctuation.conf	~/.config/fcitx5/conf/punctuation.conf	user	输入法组件配置
 fcitx5/conf/spell.conf	~/.config/fcitx5/conf/spell.conf	user	输入法组件配置
+local/share/fcitx5/themes/carbon-dark/	~/.local/share/fcitx5/themes/carbon-dark/	user	Fcitx5 Carbon / GitHub Dark 极简主题
 noctalia/config.toml	~/.config/noctalia/config.toml	user	noctalia v5 声明式配置
 noctalia/settings.toml	~/.local/state/noctalia/settings.toml	user	noctalia 运行时状态（GUI 改写、壁纸轮换，会漂）；新装种子仅锁屏/熄屏，不自动挂起	state
 noctalia/plugins/mycfg-desktop/	~/.local/share/noctalia/plugins/mycfg-desktop/	user	My_config 桌面管理顶栏入口和浮动面板
@@ -52,7 +55,6 @@ local/bin/ocr-region	~/.local/bin/ocr-region	user	区域截图 OCR（chi_sim+eng
 local/bin/manggo-screenshot-translate	~/.local/bin/manggo-screenshot-translate	user	冻结画面，选区 OCR 后交给 Manggo 翻译
 local/bin/mycfg-desktop	~/.local/bin/mycfg-desktop	user	桌面管理命令与确认回退入口
 local/lib/mycfg-desktop/	~/.local/lib/mycfg-desktop/	user	显示、Portal、默认应用与维护检查
-local/bin/Manggo	~/.local/bin/Manggo	user	Manggo 包装器：包内容解在 ~/opt/manggo，参数透传给 bin/Manggo
 local/bin/solo-display	~/.local/bin/solo-display	user	只留焦点显示器 / 全部打开（toggle，依赖 jq）
 local/bin/scene	~/.local/bin/scene	user	场景切换：写作/演示/打题（打题=题目目录+工具箱 Web 界面），同键再按退出并还原
 local/bin/steam-fix	~/.local/bin/steam-fix	user	Steam 启动修复：清 pipe 死锁 + 软件渲染跑 UI（niri/Xwayland）
@@ -72,6 +74,7 @@ systemd/user/doctor-daily.timer	~/.config/systemd/user/doctor-daily.timer	user	�
 micmute-led/90-micmute-led.rules	/etc/udev/rules.d/90-micmute-led.rules	root	LED 文件权限
 system-files/etc/greetd/config.toml	/etc/greetd/config.toml	root	登录器（greetd + noctalia-greeter）
 system-files/etc/environment	/etc/environment	root	输入法环境变量
+system-files/etc/opt/chrome/policies/managed/hardening.json	/etc/opt/chrome/policies/managed/hardening.json	root	Chrome 系统级隐私与安全加固策略（关遥测、WebRTC 防泄漏、拦截第三方 Cookie、HTTPS-First 平衡模式、保留密码保存）
 system-files/etc/pacman.conf	/etc/pacman.conf	root	额外仓库（multilib / blackarch / archlinuxcn）
 system-files/etc/pam.d/greetd	/etc/pam.d/greetd	root	含 pam_gnupg 段（登录时预置 GPG passphrase）
 system-files/etc/systemd/journald.conf.d/10-size.conf	/etc/systemd/journald.conf.d/10-size.conf	root	journal 上限 1G（默认 4G）

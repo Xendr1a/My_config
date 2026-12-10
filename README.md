@@ -385,26 +385,9 @@ Steam 自己更新后 `gldriverquery` 会被替换，但看门狗只按进程名
 
 ## Manggo（翻译 / 截图 OCR）
 
-AUR `manggo`（proprietary，1.2.2-2）。本机**不走 pacman 安装**：按 AUR 的 PKGBUILD 打包后把内容解到 `~/opt/manggo`，入口是包装器 `~/.local/bin/Manggo`。
+AUR `manggo`（proprietary，2026-11-30 查询为 1.3.10-1，以安装时为准，不固定版本）。正常路径是包管理器安装，入口 `/usr/bin/manggo`，由 pacman 记录和升级；装法见 [docs/manggo.md](docs/manggo.md)。仓库里的 `packages/manggo/PKGBUILD` 只用于复现旧版或离线回退，不是日常安装路径。
 
-不直接 `yay -S manggo` 的原因：`package()` 里的 `patchelf --set-rpath` 在 fakeroot 下会失败——
-
-```
-bwrap: Creating new namespace failed: Operation not permitted
-```
-
-`fakeroot -- patchelf --print-rpath <file>` 可稳定复现，`env -i patchelf` 就正常，是 fakeroot 的 `LD_PRELOAD` 和 patchelf 打架。跳过那一步是安全的：现有 `DT_RUNPATH` 已经是 `$ORIGIN:$ORIGIN/..:<上游 CI 泄漏路径>`，`$ORIGIN` 在前，补丁只是删掉尾部那条无意义路径。
-
-重现步骤：
-
-```shell
-git clone https://aur.archlinux.org/manggo.git /tmp/mgb && cd /tmp/mgb
-# 注释掉 package() 里的 patchelf 两行
-makepkg -f --noconfirm                      # 产出 manggo-1.2.2-2-x86_64.pkg.tar.zst
-bsdtar -xf manggo-*.pkg.tar.zst -C ~/opt/manggo
-```
-
-`~/.local/bin/Manggo` 只是透传包装器（`exec ~/opt/manggo/usr/lib/manggo/bin/Manggo "$@"`）。三个键位用 `spawn-sh "exec ~/.local/bin/Manggo --action …"`，因为 niri 的 `spawn` 不走 shell、PATH 里没有 `~/.local/bin`。`Manggo --list-actions` 可核对动作名。
+三个键位直接调 `/usr/bin/manggo`，因为 niri 的 `spawn` 不走 shell，`Mod+A` 用 `spawn-sh` 展开绝对路径。`manggo --list-actions` 可核对动作名。
 
 登录自启**没开**：第一次按键会自动拉起。想开机常驻就把 `autostart/com.pylogmon.Manggo.desktop` 复制到 `~/.config/autostart/`（其中 Exec 指向 `/usr/bin/manggo`）。
 
@@ -429,7 +412,7 @@ Manggo 自己的设置（翻译服务、OCR 服务、语言偏好）在它 GUI �
 - `Mod+Shift+O` 的默认语言是 `chi_sim+eng`，只有 `eng` 时中文识别为空——`tesseract-data-chi_sim` 是硬依赖
 - `niri-portals.conf` 把 Screenshot 路由到 wlr 后端，改完要 `systemctl --user restart xdg-desktop-portal.service`
 - `wl-clipboard`：本机不是 pacman 包，是解包到 `~/opt/wl-clipboard` 并软链到 `~/.local/bin`
-- Manggo 已装成 `~/opt/manggo` + `~/.local/bin/Manggo` 包装器（见上一节），三个翻译键位已启用
+- Manggo 按 pacman 包安装（入口 `/usr/bin/manggo`，见上一节），三个翻译键位已启用
 - nvim 插件锁版本留的是本机已装的旧版（上游把 `lazy-lock.json` 整体往前推了一版），要跟上用 `:Lazy update`
 
 ## 娱乐小工具（五个独立仓库）

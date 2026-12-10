@@ -4,7 +4,15 @@ return {
     "ibhagwan/fzf-lua",
     dependencies = { "nvim-tree/nvim-web-devicons" },
     opts = {
-      winopts = { preview = { layout = "vertical" } },
+      winopts = {
+        height = 0.85,
+        width = 0.85,
+        border = "rounded",
+        preview = {
+          layout = "vertical",
+          border = "rounded",
+        },
+      },
     },
   },
 
