@@ -8,12 +8,10 @@ dependencies = ["python", "niri", "kanshi"]
 
 [[shortcut]]
 id = "open"
-name = "桌面管理"
 entry = "shortcut.luau"
 
 [[widget]]
 id = "launcher"
-name = "桌面管理"
 entry = "launcher.luau"
 
 [[panel]]

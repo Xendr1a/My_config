@@ -24,7 +24,18 @@ opt.termguicolors = true
 opt.showmode = false
 opt.scrolloff = 10
 opt.signcolumn = "yes"
-opt.laststatus = 3  -- global statusline
+opt.laststatus = 3 -- global statusline
+opt.winborder = "rounded" -- Neovim 0.12 native rounded borders for floats
+opt.pumheight = 12
+opt.smoothscroll = true
+opt.fillchars = {
+  eob = " ",
+  fold = " ",
+  foldopen = "",
+  foldclose = "",
+  foldsep = " ",
+  diff = "╱",
+}
 
 -- Search
 opt.incsearch = true
@@ -45,8 +56,24 @@ vim.g.loaded_netrwPlugin = 1
 
 -- Diagnostic display: hide warnings, show errors only (hints via K/float)
 vim.diagnostic.config({
-  virtual_text = { severity = { min = vim.diagnostic.severity.ERROR } },
-  signs = { severity = { min = vim.diagnostic.severity.ERROR } },
+  virtual_text = {
+    severity = { min = vim.diagnostic.severity.ERROR },
+    prefix = "●",
+    spacing = 2,
+  },
+  signs = {
+    severity = { min = vim.diagnostic.severity.ERROR },
+    text = {
+      [vim.diagnostic.severity.ERROR] = " ",
+      [vim.diagnostic.severity.WARN] = " ",
+      [vim.diagnostic.severity.HINT] = " ",
+      [vim.diagnostic.severity.INFO] = " ",
+    },
+  },
   underline = { severity = { min = vim.diagnostic.severity.ERROR } },
-  float = { severity = { min = vim.diagnostic.severity.HINT } },
+  float = {
+    severity = { min = vim.diagnostic.severity.HINT },
+    border = "rounded",
+    source = "if_many",
+  },
 })

@@ -1,0 +1,14 @@
+{
+  "MetricsReportingEnabled": false,
+  "UrlKeyedAnonymizedDataCollectionEnabled": false,
+  "UserFeedbackAllowed": false,
+  "WebRtcIPHandling": "disable_non_proxied_udp",
+  "BlockThirdPartyCookies": true,
+  "HttpsOnlyMode": "force_balanced_enabled",
+  "NetworkPredictionOptions": 2,
+  "AlternateErrorPagesEnabled": false,
+  "BackgroundModeEnabled": false,
+  "PaymentMethodQueryEnabled": false,
+  "SpellCheckServiceEnabled": false,
+  "SafeBrowsingProtectionLevel": 1
+}

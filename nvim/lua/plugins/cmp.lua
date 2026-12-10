@@ -66,14 +66,47 @@ return {
           { name = "buffer", keyword_length = 3 },
         }),
         formatting = {
+          fields = { "kind", "abbr", "menu" },
           format = function(entry, vim_item)
+            local kind_icons = {
+              Text = "󰉿",
+              Method = "󰆧",
+              Function = "󰊕",
+              Constructor = "",
+              Field = "󰜢",
+              Variable = "󰀫",
+              Class = "󰠱",
+              Interface = "",
+              Module = "",
+              Property = "󰜢",
+              Unit = "󰑭",
+              Value = "󰎠",
+              Enum = "",
+              Keyword = "󰌋",
+              Snippet = "",
+              Color = "󰏘",
+              File = "󰈙",
+              Reference = "󰈇",
+              Folder = "󰉋",
+              EnumMember = "",
+              Constant = "󰏿",
+              Struct = "󰙅",
+              Event = "",
+              Operator = "󰆕",
+              TypeParameter = "󰅲",
+            }
             local source_names = {
               nvim_lsp = "[LSP]",
               luasnip = "[Snip]",
               buffer = "[Buf]",
               path = "[Path]",
             }
-            vim_item.menu = source_names[entry.source.name] or ""
+            local kind = vim_item.kind or ""
+            vim_item.kind = string.format("%s ", kind_icons[kind] or "󰠠")
+            vim_item.menu = string.format("%-11s %s", kind, source_names[entry.source.name] or "")
+            if #vim_item.abbr > 40 then
+              vim_item.abbr = vim_item.abbr:sub(1, 39) .. "…"
+            end
             return vim_item
           end,
         },

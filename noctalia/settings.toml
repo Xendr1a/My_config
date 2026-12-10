@@ -11,14 +11,23 @@ sound_volume = 0.99999997764825821
 enabled = true
 
 [bar.default]
-background_opacity = 0.79999998211860657
+background_opacity = 0.90
+border_width = 0.0
 capsule = true
-capsule_opacity = 0.79999998211860657
+capsule_opacity = 0.90
 center = [ "workspaces" ]
-contact_shadow = true
+compositor_blur = true
+concave_edge_corners = true
+contact_shadow = false
 end = [ "network", "tray", "volume", "brightness", "battery", "clock", "notifications" ]
+margin_edge = 0
 margin_ends = 0
 radius = 0
+radius_bottom_left = 0
+radius_bottom_right = 0
+radius_top_left = 0
+radius_top_right = 0
+shadow = false
 start = [ "mycfg/desktop:launcher", "sysmon", "ram", "media" ]
 
 [battery]
@@ -42,7 +51,7 @@ widget_order = [
     [desktop_widgets.grid]
     cell_size = 16
     major_interval = 4
-    visible = true
+    visible = false
 
     [desktop_widgets.widget.desktop-widget-0000000000000001]
     box_height = 160.0
@@ -268,9 +277,11 @@ widget_order = [
         stat2 = "cpu_temp"
 
 [notification]
+background_opacity = 0.90
 border = false
 
 [osd]
+background_opacity = 0.90
 follow_focused_output = true
 
     [osd.kinds]
@@ -295,8 +306,12 @@ screen_time_enabled = true
     show_app_origin_indicator = false
 
     [shell.panel]
+    control_center_placement = "floating"
+    floating_offset = 4
     open_near_click_control_center = true
-    transparency_mode = "soft"
+    session_placement = "floating"
+    transparency_mode = "solid"
+    wallpaper_placement = "floating"
 
     [shell.screenshot]
     directory = "/home/srk/Pictures"
@@ -356,6 +371,7 @@ display_mode = "graphic"
 show_label = false
 
 [widget.tray]
+detached_panel = true
 drawer = true
 
 [widget.volume]
