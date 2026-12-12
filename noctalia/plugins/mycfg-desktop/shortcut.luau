@@ -1,4 +1,4 @@
-shortcut.setLabel("桌面管理")
+shortcut.setLabel("Desktop")
 shortcut.setIcon("adjustments-horizontal")
 
 function onClick()

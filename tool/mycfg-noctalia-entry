@@ -13,7 +13,8 @@ from storage import Problem, run
 
 START = "bar.default.start"
 SHORTCUTS = "control_center.shortcuts"
-ENTRANCE = "mycfg/desktop:launcher"
+ENTRANCE = "desktop"
+LEGACY_ENTRANCES = {"mycfg/desktop:launcher"}
 OLD_SHORTCUT = "mycfg/desktop:caffeine"
 
 
@@ -43,7 +44,7 @@ def plan():
     start = value(old_start)
     if not isinstance(start, list) or not all(isinstance(item, str) for item in start):
         raise Problem("Noctalia 顶栏起始区格式无效")
-    new_start = [ENTRANCE, *(item for item in start if item != ENTRANCE)]
+    new_start = [ENTRANCE, *(item for item in start if item != ENTRANCE and item not in LEGACY_ENTRANCES)]
     types = shortcut_types(value(old_shortcuts))
     new_types = [item for item in types if item != OLD_SHORTCUT]
     if OLD_SHORTCUT in types and "caffeine" not in new_types:

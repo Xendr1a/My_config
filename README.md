@@ -106,7 +106,7 @@ niri（`Super` 即 Mod）：
 
 | 键 | 作用 |
 |---|---|
-| `Mod+E` | 打开 Nautilus 文件管理器 |
+| `Mod+E` | 打开 Luciole 文件管理器 |
 | `Mod+T` | 打开 Kitty |
 | `Mod+D` / `Mod+B` | Noctalia 启动器 / 剪贴板面板 |
 | `Super+Alt+L` | 锁屏；`Mod+O` overview |
@@ -153,14 +153,14 @@ Orca 内的 `Ctrl+W` 会关闭应用标签页，窗口操作使用上面的 `<le
 - `Ctrl+T` 用 `fzf` 搜文件和目录。文件右侧预览前 200 行，使用 `bat` 高亮，目录则显示内容列表。已打开的 tmux 窗格用 `source ~/.zshrc` 加载更新。
 - `fuck` 在第一次调用时初始化。Oh My Pi 的 `omp` 补全优先用软件包提供的版本。
 - `git diff` 在交互终端用 Delta 显示行号，终端宽度达到 120 列时左右对照。Git 会查找 `PATH` 和 `~/.local/bin/delta`，找不到时输出原始差异。
-- `Super+E` 用 `nautilus --new-window` 打开文件管理器窗口，可从侧栏查看、挂载和弹出可移动设备，也支持鼠标拖拽。需要在终端浏览时可以运行 `yazi`，`s` 搜文件名，`Shift+S` 搜文件内容。
-- 应用通过 Portal 请求打开或保存文件时使用 GTK 对话框。 [niri Portal 路由](docs/manggo.md#niri-portal-路由)
+- `Super+E` 用 `luciole` 打开文件管理器窗口，可从侧栏查看、挂载和弹出可移动设备，也支持鼠标拖拽。需要在终端浏览时可以运行 `yazi`，`s` 搜文件名，`Shift+S` 搜文件内容。
+- 应用通过 Portal 请求打开或保存文件时由 Luciole 提供对话框（`FileChooser=luciole;gtk;`，GTK 作为后备）。`environment.d/gtk-portal.conf` 让 GTK3（含 Chrome、Firefox、Electron）与 GTK4 应用都改走 Portal，重新登录后生效。 [niri Portal 路由](docs/manggo.md#niri-portal-路由)
 
 ## 装机
 
 ```shell
 # 1. 装包
-sudo pacman -S niri noctalia kanshi greetd extra/noctalia-greeter xwayland-satellite xorg-xwayland kitty nautilus tmux neovim \
+sudo pacman -S niri noctalia kanshi greetd extra/noctalia-greeter xwayland-satellite xorg-xwayland kitty luciole nautilus tmux neovim \
                zsh fcitx5 fcitx5-chinese-addons fcitx5-qt fcitx5-gtk \
                swaybg firejail pwndbg qt6ct ttf-cascadia-code-nerd eza fzf bat git-delta xdg-utils
 # 非官方仓库：oh-my-zsh-git（提供 /usr/share/oh-my-zsh）、fuck（= thefuck）
@@ -193,7 +193,7 @@ git clone https://github.com/Xendr1a/My_config && cd My_config
 
 `environment.d/` 里的变量要重新登录才对 niri 启动的应用生效。
 
-`install.sh` 的计划和 `--apply` 都会处理默认应用：只给 `mimeapps.list` 里还没有的网页协议（`http`/`https`/`text/html`）、目录和 `mailto` 键补默认，已有用户选择和其他 MIME 组不动。网页统一用已记录在 `packages/foreign.txt` 的 Chrome，目录用 Nautilus；本机已有的 `userapp-*` Thunderbird 邮件选择保留，空环境用 `org.mozilla.Thunderbird.desktop`。没有 `xdg-mime` 时该步会提示，不影响其余安装。
+`install.sh` 的计划和 `--apply` 都会处理默认应用：只给 `mimeapps.list` 里还没有的网页协议（`http`/`https`/`text/html`）、目录和 `mailto` 键补默认，已有用户选择和其他 MIME 组不动。网页统一用已记录在 `packages/foreign.txt` 的 Chrome，目录用 Luciole；本机已有的 `userapp-*` Thunderbird 邮件选择保留，空环境用 `org.mozilla.Thunderbird.desktop`。没有 `xdg-mime` 时该步会提示，不影响其余安装。
 
 greetd 的两个文件（`/etc/greetd/config.toml`、`/etc/pam.d/greetd`）装完都不需要重启 greetd：前者在 greetd 下次启动时读，后者每次认证都重读一遍。**不要在图形会话里跑 `systemctl restart greetd`** —— greeter 会去抢 `vt = 1`，把当前 niri 会话挤成 inactive：桌面消失、进程还在，再登录会被 `niri-session` 的 `A niri session is already running.` 挡在门外。真要立刻生效，等登出到登录界面之后再重启。万一已经踩了：`loginctl list-sessions` 找到自己那个 seat0 会话，切到另一块 VT 跑 `loginctl activate <会话号>`；同一块 VT 被 greeter 占着就先 `sudo systemctl stop greetd`。
 
@@ -258,7 +258,7 @@ greetd 的两个文件（`/etc/greetd/config.toml`、`/etc/pam.d/greetd`）装�
 
 - overview 背景要 `backdrop.enabled=true`（config 和 state 两处都要）+ niri 里 `match namespace="^noctalia-backdrop"`
 - 声明式的值"不生效"时，先 grep state 那份
-- 顶栏左端的「桌面管理」打开独立浮动面板，提供显示档位、桌面集成和维护检查。也可运行 `mycfg-desktop open`。控制中心保留 Noctalia 原生防休眠。 [部署、终端命令与回退](docs/desktop-panel.md)
+- 顶栏左端的 Arch 图标（命名组件 `desktop`，面板内为英文 Desktop）打开独立浮动面板，提供显示档位、窗口布局、桌面集成和维护检查。也可运行 `mycfg-desktop open`。控制中心保留 Noctalia 原生防休眠。 [部署、终端命令与回退](docs/desktop-panel.md)
 - 空闲到点却没锁屏/熄屏时先看 `~/.cache/noctalia/noctalia.log`：出现 `idle behavior ... suppressed (screensaver inhibit locks=1)` 说明有程序持有 logind idle inhibitor，Noctalia 会跳过该行为，inhibitor 解除后从头重计（设置里「空闲」页的实时状态显示「已抑制空闲：外部来源」）。Chrome 播放音视频属于预期；OMP（oh-my-pi）的 `power.sleepPrevention` 默认 `idle`，agent 回合期间同样持有，`systemd-inhibit --list` 里是 `omp ... idle omp agent session block`。本机已设为 `off`（`omp config set power.sleepPrevention off`，写在 `~/.omp/agent/config.yml`，不由仓库部署，重装后手动再执行）。想立即熄屏按 `Mod+Shift+P`。
 
 ## 输入法

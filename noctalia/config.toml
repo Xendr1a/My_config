@@ -18,7 +18,7 @@ enabled = ["mycfg/desktop"]
 enabled = false
 
 [bar.default]
-start = ["mycfg/desktop:launcher", "sysmon", "ram", "media"]
+start = ["desktop", "sysmon", "ram", "media"]
 margin_edge = 0
 margin_ends = 0
 radius = 0
@@ -28,9 +28,9 @@ radius_bottom_left = 0
 radius_bottom_right = 0
 concave_edge_corners = true
 border_width = 0.0
-background_opacity = 0.90
+background_opacity = 0.75
 capsule = true
-capsule_opacity = 0.90
+capsule_opacity = 0.75
 compositor_blur = true
 contact_shadow = false
 shadow = false
@@ -44,14 +44,17 @@ mode = "dark"
 control_center_placement = "floating"
 floating_offset = 4
 session_placement = "floating"
-transparency_mode = "solid"
+transparency_mode = "glass"
 wallpaper_placement = "floating"
 
 [notification]
-background_opacity = 0.90
+background_opacity = 0.80
 
 [osd]
-background_opacity = 0.90
+background_opacity = 0.80
+
+[widget.desktop]
+type = "mycfg/desktop:launcher"
 
 [widget.tray]
 detached_panel = true

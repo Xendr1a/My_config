@@ -11,55 +11,61 @@ sys.path.insert(0, str(entry.parents[1] / "lib/mycfg-desktop"))
 
 import display
 import integration
+import layout
 from storage import Problem, Workspace, run
 
 
 def seconds(value):
     value = int(value)
     if not 3 <= value <= 30:
-        raise argparse.ArgumentTypeError("确认时间为 3 至 30 秒")
+        raise argparse.ArgumentTypeError("confirmation must be 3 to 30 seconds")
     return value
 
 
 def arguments():
-    parser = argparse.ArgumentParser(description="My_config 桌面管理，输出 JSON")
+    parser = argparse.ArgumentParser(description="My_config desktop management (JSON output)")
     commands = parser.add_subparsers(dest="command", required=True)
     for name, help_text in (
-        ("display-status", "读取显示档位、当前输出和待确认状态"),
-        ("display-cycle", "直接切换到下一个适用的显示档位"),
-        ("portal-status", "读取两项 Portal 路由及候选后端"),
-        ("mime-status", "读取少量 MIME 默认应用及候选"),
-        ("maintenance", "检查配置漂移、包清单和待迁移项"),
+        ("display-status", "read display profiles, outputs and any pending preview"),
+        ("display-cycle", "switch to the next usable display profile"),
+        ("portal-status", "read Portal routing and available backends"),
+        ("mime-status", "read a few MIME default applications and candidates"),
+        ("layout-status", "read the default window layout"),
+        ("maintenance", "check config drift, packages and pending migrations"),
     ):
         commands.add_parser(name, help=help_text)
-    cmd = commands.add_parser("display-apply", help="预览改动并启动自动回退")
+    cmd = commands.add_parser("display-apply", help="preview a change and start the automatic rollback timer")
     cmd.add_argument("revision")
     cmd.add_argument("profile")
     cmd.add_argument("output")
     cmd.add_argument("enabled", choices=("on", "off"))
-    cmd.add_argument("refresh", type=int, help="刷新率，单位 mHz")
+    cmd.add_argument("refresh", type=int, help="refresh rate in mHz")
     cmd.add_argument("scale")
     cmd.add_argument("--position", required=True, help="X,Y")
     cmd.add_argument("--seconds", type=seconds, default=display.PREVIEW_SECONDS)
-    cmd = commands.add_parser("display-restore", help="预览上一份显示配置")
+    cmd = commands.add_parser("display-restore", help="preview the previous display configuration")
     cmd.add_argument("revision")
     cmd.add_argument("--seconds", type=seconds, default=display.PREVIEW_SECONDS)
     for action in ("display-confirm", "display-cancel", "_display-expire"):
         commands.add_parser(action).add_argument("id")
-    cmd = commands.add_parser("portal-set", help="保存独立 Portal 路由，等待前端下次启动")
+    cmd = commands.add_parser("portal-set", help="save Portal routing; the frontend picks it up on its next start")
     cmd.add_argument("revision")
     cmd.add_argument("interface", choices=integration.PORTAL_INTERFACES)
-    cmd.add_argument("backend", help="后端名；ScreenCast 也接受 niri-priority / gnome-only 完整顺序预设")
-    commands.add_parser("portal-restore", help="恢复最近一次 Portal 修改").add_argument("revision")
-    cmd = commands.add_parser("mime-set", help="修改一个 MIME 类型（网页组一次覆盖 http/https/HTML）的默认应用")
+    cmd.add_argument("backend", help="backend name; ScreenCast also accepts the niri-priority / gnome-only presets")
+    commands.add_parser("portal-restore", help="restore the latest Portal change").add_argument("revision")
+    cmd = commands.add_parser("mime-set", help="set the default application for one MIME type (the web group covers http/https/HTML at once)")
     cmd.add_argument("revision")
     cmd.add_argument("mime", choices=integration.MIME_TYPES)
     cmd.add_argument("app")
-    cmd = commands.add_parser("mime-defaults", help="只补齐缺失的首次安装默认应用，保留用户已有选择")
-    cmd.add_argument("--apply", action="store_true", help="写入缺少的键；默认只预览")
-    cmd.add_argument("--plain", action="store_true", help="输出安装器使用的可读文本")
-    commands.add_parser("open", help="打开 Noctalia 管理面板").add_argument(
-        "page", nargs="?", choices=("display", "integration", "maintenance"), default="display",
+    cmd = commands.add_parser("mime-defaults", help="add only missing first-install defaults; keep existing user choices")
+    cmd.add_argument("--apply", action="store_true", help="write missing keys; preview by default")
+    cmd.add_argument("--plain", action="store_true", help="print readable text for the installer")
+    cmd = commands.add_parser("layout-set", help="save default window layout settings")
+    cmd.add_argument("revision")
+    cmd.add_argument("settings", nargs="+", metavar="KEY=VALUE")
+    commands.add_parser("layout-restore", help="restore the previous window layout").add_argument("revision")
+    commands.add_parser("open", help="open the Noctalia Desktop panel").add_argument(
+        "page", nargs="?", choices=("display", "windows", "integration", "maintenance"), default="display",
     )
     return parser.parse_args()
 
@@ -81,6 +87,9 @@ def main():
         "mime-status": lambda: integration.mime_status(workspace),
         "mime-set": lambda: integration.mime_change(workspace, args),
         "mime-defaults": lambda: integration.mime_defaults(workspace, args.apply),
+        "layout-status": lambda: layout.status(workspace),
+        "layout-set": lambda: layout.change(workspace, args),
+        "layout-restore": lambda: layout.change(workspace, args, restore=True),
         "maintenance": lambda: integration.maintenance(workspace),
         "open": lambda: {"message": run("noctalia", "msg", "panel-open", "mycfg/desktop:panel", args.page).stdout.strip()},
     }
@@ -91,7 +100,7 @@ def main():
         result = handlers[args.command]()
     except (Problem, OSError, ValueError, configparser.Error) as error:
         if getattr(args, "plain", False):
-            print(f"MIME 默认应用：{error}", file=sys.stderr)
+            print(f"MIME defaults: {error}", file=sys.stderr)
             return 1
         print(json.dumps({"ok": False, "error": str(error)}, ensure_ascii=False))
         return 1

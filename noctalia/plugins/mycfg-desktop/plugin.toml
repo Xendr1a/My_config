@@ -1,9 +1,9 @@
 id = "mycfg/desktop"
-name = "桌面管理"
-version = "1.1.0"
+name = "Desktop"
+version = "1.2.0"
 plugin_api = 52
 icon = "adjustments-horizontal"
-description = "管理显示档位、桌面集成与 My_config 检查"
+description = "Display profiles, window layout, desktop integration and My_config checks"
 dependencies = ["python", "niri", "kanshi"]
 
 [[shortcut]]
@@ -17,8 +17,8 @@ entry = "launcher.luau"
 [[panel]]
 id = "panel"
 entry = "panel.luau"
-width = 650
-height = 600
+width = 660
+height = 620
 placement = "floating"
 position = "center"
 open_near_click = false

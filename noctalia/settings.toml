@@ -1,25 +1,25 @@
-config_version = 14
+config_version = 20
 
 [accessibility]
 ui_scale = 1.1500000096857548
 
 [audio]
 enable_sounds = true
-sound_volume = 0.99999997764825821
+sound_volume = 0.9999999776482582
 
 [backdrop]
 enabled = true
 
 [bar.default]
-background_opacity = 0.90
+background_opacity = 0.75
 border_width = 0.0
 capsule = true
-capsule_opacity = 0.90
+capsule_opacity = 0.75
 center = [ "workspaces" ]
 compositor_blur = true
 concave_edge_corners = true
 contact_shadow = false
-end = [ "network", "tray", "volume", "brightness", "battery", "clock", "notifications" ]
+end = [ "network", "tray", "group:g2", "battery", "clock", "notifications" ]
 margin_edge = 0
 margin_ends = 0
 radius = 0
@@ -28,10 +28,35 @@ radius_bottom_right = 0
 radius_top_left = 0
 radius_top_right = 0
 shadow = false
-start = [ "mycfg/desktop:launcher", "sysmon", "ram", "media" ]
+start = [ "desktop", "group:g1", "media" ]
+
+    [[bar.default.capsule_group]]
+    accordion = false
+    accordion_direction = "end"
+    border_width = 1.0
+    enabled = true
+    fill = "surface_container"
+    id = "g1"
+    members = [ "sysmon", "ram" ]
+    opacity = 0.75
+    padding = 6.0
+
+    [[bar.default.capsule_group]]
+    accordion = false
+    accordion_direction = "end"
+    border_width = 1.0
+    enabled = true
+    fill = "surface_container"
+    id = "g2"
+    members = [ "brightness", "volume" ]
+    opacity = 0.75
+    padding = 6.0
 
 [battery]
 warning_threshold = 20
+
+    [battery.device."/org/freedesktop/UPower/devices/headset_dev_84_26_7A_8F_F8_B7"]
+    warning_threshold = 20
 
 [brightness]
 enable_ddcutil = true
@@ -41,12 +66,7 @@ enabled = true
 
 [desktop_widgets]
 schema_version = 2
-widget_order = [
-    "desktop-widget-0000000000000001",
-    "desktop-widget-0000000000000002",
-    "desktop-widget-0000000000000003",
-    "desktop-widget-0000000000000004"
-]
+widget_order = [ "desktop-widget-0000000000000001", "desktop-widget-0000000000000002" ]
 
     [desktop_widgets.grid]
     cell_size = 16
@@ -54,10 +74,10 @@ widget_order = [
     visible = false
 
     [desktop_widgets.widget.desktop-widget-0000000000000001]
-    box_height = 160.0
-    box_width = 368.0
-    cx = 2320.0
-    cy = 160.0
+    box_height = 336.0
+    box_width = 784.0
+    cx = 1280.0
+    cy = 304.0
     output = "DP-1"
     placement_height = 1440.0
     placement_width = 2560.0
@@ -65,13 +85,16 @@ widget_order = [
     type = "clock"
 
         [desktop_widgets.widget.desktop-widget-0000000000000001.settings]
+        background = false
         clock_style = "digital"
+        font_family = ""
+        shadow = true
 
     [desktop_widgets.widget.desktop-widget-0000000000000002]
-    box_height = 160.0
-    box_width = 368.0
-    cx = 2320.0
-    cy = 384.0
+    box_height = 128.0
+    box_width = 240.0
+    cx = 1784.0
+    cy = 480.0
     output = "DP-1"
     placement_height = 1440.0
     placement_width = 2560.0
@@ -79,33 +102,19 @@ widget_order = [
     type = "weather"
 
         [desktop_widgets.widget.desktop-widget-0000000000000002.settings]
+        background = false
         show_forecast = false
 
-    [desktop_widgets.widget.desktop-widget-0000000000000003]
-    box_height = 416.0
-    box_width = 624.0
-    cx = 2184.0
-    cy = 1072.0
-    output = "DP-1"
-    placement_height = 1440.0
-    placement_width = 2560.0
-    rotation = 0.0
-    type = "calendar"
-
-    [desktop_widgets.widget.desktop-widget-0000000000000004]
-    box_height = 192.0
-    box_width = 432.0
-    cx = 2280.0
-    cy = 656.0
-    output = "DP-1"
-    placement_height = 1440.0
-    placement_width = 2560.0
-    rotation = 0.0
-    type = "audio_visualizer"
-
-        [desktop_widgets.widget.desktop-widget-0000000000000004.settings]
-        bands = 32
-        show_when_idle = true
+[dock]
+active_monitor_only = true
+auto_hide = false
+background_opacity = 0.6499999854713678
+border_width = 1.0
+concave_edge_corners = false
+enabled = true
+margin_edge = 8
+reserve_space = false
+smart_auto_hide = true
 
 [idle]
 behavior_order = [ "lock", "screen-off", "lock-and-suspend" ]
@@ -131,7 +140,7 @@ pre_action_fade_seconds = 5
 address = "德安县"
 
 [lockscreen]
-blur_intensity = 0.19999999552965164
+blur_intensity = 0.3999999910593033
 blurred_desktop = true
 
 [lockscreen_widgets]
@@ -142,8 +151,7 @@ widget_order = [
     "lockscreen-login-box@eDP-1",
     "lockscreen-login-box@DP-1",
     "lockscreen-widget-0000000000000001",
-    "lockscreen-widget-0000000000000002",
-    "lockscreen-widget-0000000000000003"
+    "lockscreen-widget-0000000000000002"
 ]
 
     [lockscreen_widgets.grid]
@@ -152,10 +160,10 @@ widget_order = [
     visible = true
 
     [lockscreen_widgets.widget."lockscreen-login-box@DP-1"]
-    box_height = 196.0
-    box_width = 810.0
+    box_height = 70.0
+    box_width = 1408.0
     cx = 1280.0
-    cy = 1074.0
+    cy = 1299.0
     output = "DP-1"
     placement_height = 1440.0
     placement_width = 2560.0
@@ -164,16 +172,18 @@ widget_order = [
 
         [lockscreen_widgets.widget."lockscreen-login-box@DP-1".settings]
         background_color = "surface_container"
-        background_opacity = 0.88
+        background_opacity = 0.9
         background_radius = 12.0
         center_password_text = false
-        input_opacity = 1.0
-        input_radius = 6.0
-        layout = "regular"
+        input_opacity = 0.88
+        input_radius = 32.0
+        layout = "compact"
         show_caps_lock = true
         show_keyboard_layout = true
         show_login_button = true
         show_media = true
+        show_media_controls = true
+        show_password_reveal = true
         show_session_buttons = true
         show_unlock_hint = true
         show_weather = true
@@ -201,6 +211,8 @@ widget_order = [
         show_keyboard_layout = true
         show_login_button = true
         show_media = true
+        show_media_controls = true
+        show_password_reveal = true
         show_session_buttons = true
         show_unlock_hint = true
         show_weather = true
@@ -208,11 +220,11 @@ widget_order = [
     [lockscreen_widgets.widget."lockscreen-login-box@eDP-1"]
     box_height = 196.0
     box_width = 810.0
-    cx = 830.001220703125
-    cy = 854.99993896484375
+    cx = 960.5800170898438
+    cy = 989.3924560546875
     output = "eDP-1"
-    placement_height = 1037.0
-    placement_width = 1659.0
+    placement_height = 1200.0
+    placement_width = 1920.0
     rotation = 0.0
     type = "login_box"
 
@@ -228,15 +240,17 @@ widget_order = [
         show_keyboard_layout = true
         show_login_button = true
         show_media = true
+        show_media_controls = true
+        show_password_reveal = true
         show_session_buttons = true
         show_unlock_hint = true
         show_weather = true
 
     [lockscreen_widgets.widget.lockscreen-widget-0000000000000001]
-    box_height = 304.0
-    box_width = 672.0
-    cx = 1272.0
-    cy = 200.0
+    box_height = 336.0
+    box_width = 784.0
+    cx = 1280.0
+    cy = 304.0
     output = "DP-1"
     placement_height = 1440.0
     placement_width = 2560.0
@@ -249,8 +263,8 @@ widget_order = [
     [lockscreen_widgets.widget.lockscreen-widget-0000000000000002]
     box_height = 144.0
     box_width = 288.0
-    cx = 912.0
-    cy = 856.0
+    cx = 1632.0
+    cy = 488.0
     output = "DP-1"
     placement_height = 1440.0
     placement_width = 2560.0
@@ -260,28 +274,12 @@ widget_order = [
         [lockscreen_widgets.widget.lockscreen-widget-0000000000000002.settings]
         background = false
 
-    [lockscreen_widgets.widget.lockscreen-widget-0000000000000003]
-    box_height = 144.0
-    box_width = 592.0
-    cx = 1640.0
-    cy = 840.0
-    output = "DP-1"
-    placement_height = 1440.0
-    placement_width = 2560.0
-    rotation = 0.0
-    type = "sysmon"
-
-        [lockscreen_widgets.widget.lockscreen-widget-0000000000000003.settings]
-        background = false
-        stat = "cpu_usage"
-        stat2 = "cpu_temp"
-
 [notification]
-background_opacity = 0.90
+background_opacity = 0.8
 border = false
 
 [osd]
-background_opacity = 0.90
+background_opacity = 0.8
 follow_focused_output = true
 
     [osd.kinds]
@@ -289,6 +287,7 @@ follow_focused_output = true
 
 [plugins]
 auto_update = "all"
+enabled = [ "mycfg/desktop", "xendr1a/lyrics", "xendr1a/niri-displays" ]
 
 [shell]
 avatar_path = "/home/srk/Pictures/头像.png"
@@ -303,15 +302,11 @@ screen_time_enabled = true
 
     [shell.launcher]
     categories = false
-    show_app_origin_indicator = false
+    default_view = "all"
 
     [shell.panel]
-    control_center_placement = "floating"
-    floating_offset = 4
     open_near_click_control_center = true
-    session_placement = "floating"
-    transparency_mode = "solid"
-    wallpaper_placement = "floating"
+    transparency_mode = "glass"
 
     [shell.screenshot]
     directory = "/home/srk/Pictures"
@@ -322,27 +317,17 @@ screen_time_enabled = true
     mru = true
 
 [theme]
-builtin = "Kanagawa"
-community_palette = "GitHub Dark"
+builtin = "Catppuccin"
+community_palette = "Gnome"
 mode = "dark"
-source = "community"
-wallpaper_scheme = "m3-content"
+wallpaper_scheme = "faithful"
 
     [theme.templates]
-    builtin_ids = [
-        "alacritty",
-        "btop",
-        "gtk3",
-        "gtk4",
-        "kcolorscheme",
-        "kitty",
-        "niri",
-        "qt"
-    ]
+    builtin_ids = [ "alacritty", "btop", "gtk3", "gtk4", "kcolorscheme", "kitty", "luciole", "niri", "qt" ]
+    community_ids = [ "yazi" ]
 
 [wallpaper]
 directory = "/home/srk/Pictures/wallhaven"
-transition = [ "disc", "fade", "honeycomb", "stripes", "wipe", "zoom" ]
 transition_on_startup = true
 
     [wallpaper.automation]
@@ -350,19 +335,19 @@ transition_on_startup = true
     interval_seconds = 600
 
     [wallpaper.default]
-    path = "/home/srk/Pictures/wallhaven/wallhaven-3q2783.jpg"
-
-    [wallpaper.last]
-    path = "/home/srk/Pictures/wallhaven/wallhaven-3q2783.jpg"
-
-    [wallpaper.monitors.DP-1]
-    path = "/home/srk/Pictures/wallhaven/wallhaven-3q2783.jpg"
-
-    [wallpaper.monitors.DP-2]
     path = "/home/srk/Pictures/wallhaven/wallhaven-5yrxd5.jpg"
 
+    [wallpaper.last]
+    path = "/home/srk/Pictures/wallhaven/wallhaven-5yrxd5.jpg"
+
+    [wallpaper.monitors.DP-1]
+    path = "/home/srk/Pictures/wallhaven/wallhaven-5yrxd5.jpg"
+
+    [wallpaper.monitors.DP-2]
+    path = "/home/srk/Pictures/wallhaven/wallhaven-ml2638.png"
+
     [wallpaper.monitors.eDP-1]
-    path = "/home/srk/Pictures/wallhaven/wallhaven-8gr6l2.jpg"
+    path = "/home/srk/Pictures/wallhaven/wallhaven-3qrdr6.jpg"
 
 [widget.battery]
 display_mode = "graphic"
@@ -370,9 +355,18 @@ display_mode = "graphic"
 [widget.brightness]
 show_label = false
 
+[widget.media]
+hide_when_no_media = true
+
+[widget.network.actions]
+right = "none"
+
 [widget.tray]
-detached_panel = true
 drawer = true
 
 [widget.volume]
 show_label = false
+
+[widget.workspaces]
+change_color_on_hover = false
+show_labels = false

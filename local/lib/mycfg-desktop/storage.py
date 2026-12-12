@@ -25,10 +25,10 @@ def run(*argv, check=True, timeout=4):
         result = subprocess.run(argv, text=True, encoding="utf-8", errors="replace",
                                 capture_output=True, timeout=timeout, env=dict(os.environ, LC_ALL="C"))
     except (OSError, subprocess.TimeoutExpired) as error:
-        raise Problem(f"{Path(argv[0]).name} 执行失败：{error}") from error
+        raise Problem(f"{Path(argv[0]).name} failed: {error}") from error
     if check and result.returncode:
         message = result.stderr.strip() or result.stdout.strip()
-        raise Problem(f"{Path(argv[0]).name} 退出 {result.returncode}：{message}")
+        raise Problem(f"{Path(argv[0]).name} exited {result.returncode}: {message}")
     return result
 
 
@@ -42,12 +42,12 @@ def read(path, *, missing=False, limit=CONFIG_LIMIT):
     before = os.fstat(fd)
     if not stat.S_ISREG(before.st_mode):
         os.close(fd)
-        raise Problem(f"{path} 必须是普通文件")
+        raise Problem(f"{path} must be a regular file")
     with os.fdopen(fd, "rb") as stream:
         data = stream.read(limit + 1)
         after = os.fstat(stream.fileno())
     if len(data) > limit or (before.st_ctime_ns, before.st_size) != (after.st_ctime_ns, after.st_size):
-        raise Problem(f"{path} 太大或正在被改写，请重新读取")
+        raise Problem(f"{path} is too large or being rewritten; read it again")
     return data.decode("utf-8")
 
 
@@ -69,7 +69,7 @@ def exchange(first, second):
 
 def write_if(path, before, after):
     if read(path, missing=True) != before:
-        raise Problem(f"{path} 已被其他程序修改，请刷新")
+        raise Problem(f"{path} was modified by another program; refresh")
     if before == after:
         return
     mode = path.stat(follow_symlinks=False).st_mode & 0o777 if before is not None else 0o600
@@ -94,8 +94,8 @@ def write_if(path, before, after):
                 keep = False
             except FileExistsError:
                 pass
-            saved = f"，移出的文件留在 {staged}" if keep else ""
-            raise Problem(f"{path} 清理期间发生冲突{saved}")
+            saved = f"; the removed file was kept at {staged}" if keep else ""
+            raise Problem(f"Conflict while removing {path}{saved}")
         if before is None:
             os.link(staged, path, follow_symlinks=False)
             return
@@ -113,8 +113,8 @@ def write_if(path, before, after):
                 keep = read(staged) != after
         except (OSError, ValueError, Problem):
             pass  # Report the retained file even if the repair itself failed.
-        saved = f"，交换时的文件留在 {staged}" if keep else ""
-        raise Problem(f"{path} 写入期间发生冲突{saved}")
+        saved = f"; the swapped-out file was kept at {staged}" if keep else ""
+        raise Problem(f"Conflict while writing {path}{saved}")
     finally:
         if not keep:
             staged.unlink(missing_ok=True)
@@ -135,24 +135,24 @@ class Workspace:
         override = os.environ.get("MYCONFIG_REPO")
         if override:
             self.repo = Path(override).expanduser().resolve()
-            self.source = "MYCONFIG_REPO 环境变量"
+            self.source = "MYCONFIG_REPO env var"
         elif checkout is not None and (checkout / "MANIFEST.tsv").is_file():
             self.repo = checkout
-            self.source = "当前检出"
+            self.source = "current checkout"
         else:
             recorded = self._recorded_repo()
             if recorded is not None:
-                self.repo, self.source = recorded, "安装记录"
+                self.repo, self.source = recorded, "install record"
             elif self.record_error is not None:
-                self.repo, self.source = self.home / "Projects/My_config", "安装记录（无效）"
+                self.repo, self.source = self.home / "Projects/My_config", "install record (invalid)"
             else:
-                self.repo, self.source = self.home / "Projects/My_config", "默认路径（旧安装兼容）"
+                self.repo, self.source = self.home / "Projects/My_config", "default path (legacy install)"
 
     def _recorded_repo(self):
         try:
             text = read(self.record, missing=True, limit=4096)
         except (OSError, UnicodeError, Problem) as error:
-            self.record_error = f"无法读取 My_config 安装记录 {self.record}：{error}"
+            self.record_error = f"Cannot read My_config install record {self.record}: {error}"
             return None
         if text is None:
             return None
@@ -162,9 +162,9 @@ class Workspace:
         if value.startswith("repo="):
             value = value.removeprefix("repo=")
         if not value.startswith("/") or "\n" in value:
-            self.record_error = (f"My_config 安装记录 {self.record} 格式不可识别："
-                                 "应为一行 repo=绝对路径（路径可含空格，不能含换行）；"
-                                 "请重新运行 install.sh --apply 或设置 MYCONFIG_REPO")
+            self.record_error = (f"Unrecognized My_config install record {self.record}: "
+                                 "expected one line repo=/absolute/path (spaces allowed, no newlines); "
+                                 "rerun install.sh --apply or set MYCONFIG_REPO")
             return None
         return Path(value).resolve()
 
@@ -172,12 +172,12 @@ class Workspace:
         manifest = self.repo / "MANIFEST.tsv"
         error = self.record_error
         if error is None and not manifest.is_file():
-            if self.source == "安装记录":
-                error = (f"安装记录指向的 My_config 工作区不可读：{self.repo}（记录：{self.record}）；"
-                         "请重新运行该检出的 install.sh --apply 或设置 MYCONFIG_REPO")
+            if self.source == "install record":
+                error = (f"My_config checkout from install record is unreadable: {self.repo} (record: {self.record}); "
+                         "rerun that checkout's install.sh --apply or set MYCONFIG_REPO")
             else:
-                error = (f"My_config 工作区不可读：{self.repo}（来源：{self.source}，缺少 MANIFEST.tsv）；"
-                         "请检查路径或设置 MYCONFIG_REPO")
+                error = (f"My_config checkout is unreadable: {self.repo} (source: {self.source}, no MANIFEST.tsv); "
+                         "check the path or set MYCONFIG_REPO")
         return {"repo": str(self.repo), "source": self.source, "record": str(self.record),
                 "valid": error is None, "error": error}
 
@@ -185,10 +185,10 @@ class Workspace:
         if self.record_error is not None:
             raise Problem(self.record_error)
         if not (self.repo / "MANIFEST.tsv").is_file():
-            if self.source == "安装记录":
-                raise Problem(f"安装记录指向的 My_config 工作区不可读：{self.repo}（记录：{self.record}）；"
-                              "请重新运行该检出的 install.sh --apply 或设置 MYCONFIG_REPO")
-            raise Problem(f"My_config 工作区不可读：{self.repo}（可设置 MYCONFIG_REPO）")
+            if self.source == "install record":
+                raise Problem(f"My_config checkout from install record is unreadable: {self.repo} (record: {self.record}); "
+                              "rerun that checkout's install.sh --apply or set MYCONFIG_REPO")
+            raise Problem(f"My_config checkout is unreadable: {self.repo} (set MYCONFIG_REPO to override)")
         return self.home / ".config" / name, self.repo / name
 
     @contextmanager
@@ -207,10 +207,10 @@ class Workspace:
                 return None
             record = json.loads(text)
             if not isinstance(record, dict):
-                raise ValueError("预期为 JSON 对象")
+                raise ValueError("expected a JSON object")
             return record
         except (OSError, ValueError, Problem) as error:
-            raise Problem(f"无法读取恢复记录 {path}：{error}") from error
+            raise Problem(f"Cannot read recovery record {path}: {error}") from error
 
     def save(self, name, data):
         # The workspace lock covers private transaction records. Keep atomically
@@ -232,15 +232,15 @@ def paired(workspace, name, expected=None):
     current, repo = read(live), read(source)
     if expected is not None:
         if current != repo:
-            raise Problem(f"{name} 与 My_config 有差异，请先在维护页核对两份改动")
+            raise Problem(f"{name} differs from My_config; review both in Maintenance first")
         if revision(current) != expected:
-            raise Problem(f"{name} 已更新，请刷新后重试")
+            raise Problem(f"{name} has changed; refresh and try again")
     return live, source, current, repo
 
 
 def diff(current, repo, name):
     return "".join(difflib.unified_diff(repo.splitlines(keepends=True), current.splitlines(keepends=True),
-                                        fromfile=f"My_config/{name}", tofile=f"实机/{name}"))
+                                        fromfile=f"My_config/{name}", tofile=f"live/{name}"))
 
 
 def save_pair(live, source, original, candidate):
@@ -248,11 +248,11 @@ def save_pair(live, source, original, candidate):
     source_written = False
     try:
         if read(live) != candidate:
-            raise Problem(f"{live} 在同步期间被修改")
+            raise Problem(f"{live} changed during sync")
         write_if(source, original, candidate)
         source_written = True
         if read(live) != candidate or read(source) != candidate:
-            raise Problem("实机或 My_config 在同步期间被修改")
+            raise Problem("Live config or My_config changed during sync")
     except (OSError, UnicodeError, Problem) as error:
         conflicts = []
         for path in (source, live) if source_written else (live,):
@@ -261,5 +261,5 @@ def save_pair(live, source, original, candidate):
             except (OSError, UnicodeError, Problem) as rollback:
                 conflicts.append(str(rollback))
         if conflicts:
-            raise Problem(f"{error}；回退时保留了并发修改：{'；'.join(conflicts)}") from error
+            raise Problem(f"{error}; rollback kept concurrent changes: {'; '.join(conflicts)}") from error
         raise

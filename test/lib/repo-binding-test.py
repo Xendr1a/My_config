@@ -70,7 +70,7 @@ with tempfile.TemporaryDirectory(prefix="mycfg-repo-binding.") as directory:
 
     def workspace(*args, override=None):
         checks = cli("maintenance", *args, override=override)["checks"]
-        return next(check for check in checks if check["name"] == "工作区")
+        return next(check for check in checks if check["name"] == "Workspace")
 
     plan = subprocess.run([str(first / "install.sh")], cwd=work, env=env, text=True,
                           capture_output=True, timeout=60)
@@ -87,8 +87,8 @@ with tempfile.TemporaryDirectory(prefix="mycfg-repo-binding.") as directory:
     assert portal["synced"] is True and len(portal["interfaces"]) == 2
     check = workspace()
     assert check["state"] == "ok"
-    assert f"写入目标：{first}" in check["text"] and "来源：安装记录" in check["text"]
-    assert f"安装记录：{record}" in check["text"]
+    assert f"Target: {first}" in check["text"] and "Source: install record" in check["text"]
+    assert f"Install record: {record}" in check["text"]
     passed("任意目录安装后记录实际 checkout，已装命令读取 Portal 状态并在维护页显示目标")
 
     install(first)
@@ -99,22 +99,22 @@ with tempfile.TemporaryDirectory(prefix="mycfg-repo-binding.") as directory:
     direct = subprocess.run([str(first / "local/bin/mycfg-desktop"), "maintenance"], env=env,
                             text=True, capture_output=True, timeout=90)
     direct_payload = json.loads(direct.stdout)
-    direct_check = next(item for item in direct_payload["checks"] if item["name"] == "工作区")
-    assert "来源：当前检出" in direct_check["text"] and f"写入目标：{first}" in direct_check["text"]
+    direct_check = next(item for item in direct_payload["checks"] if item["name"] == "Workspace")
+    assert "Source: current checkout" in direct_check["text"] and f"Target: {first}" in direct_check["text"]
     passed("重复安装保持记录，从 checkout 直接运行仍定位该 checkout")
 
     record.unlink()
     compatibility = (home / "Projects/My_config").resolve()
     copy_repo(compatibility)
     fallback = workspace()
-    assert fallback["state"] == "ok" and f"写入目标：{compatibility}" in fallback["text"]
-    assert "来源：默认路径" in fallback["text"]
+    assert fallback["state"] == "ok" and f"Target: {compatibility}" in fallback["text"]
+    assert "Source: default path (legacy install)" in fallback["text"]
     passed("旧安装没有记录时兼容默认 ~/Projects/My_config")
 
     install(first)
     override = workspace(override=second)
-    assert override["state"] == "ok" and f"写入目标：{second}" in override["text"]
-    assert "来源：MYCONFIG_REPO 环境变量" in override["text"]
+    assert override["state"] == "ok" and f"Target: {second}" in override["text"]
+    assert "Source: MYCONFIG_REPO env var" in override["text"]
     assert record.read_text() == f"repo={first}\n"
     passed("MYCONFIG_REPO 显式覆盖安装记录")
 
@@ -124,17 +124,17 @@ with tempfile.TemporaryDirectory(prefix="mycfg-repo-binding.") as directory:
     portal_live = home / ".config/xdg-desktop-portal/niri-portals.conf"
     portal_before = portal_live.read_text()
     moved_status = cli("portal-status", expected=1)
-    assert str(first) in moved_status["error"] and "安装记录" in moved_status["error"]
+    assert str(first) in moved_status["error"] and "install record" in moved_status["error"]
     assert portal_live.read_text() == portal_before and record.read_text() == f"repo={first}\n"
     invalid = workspace()
-    assert invalid["state"] == "error" and f"写入目标：{first}" in invalid["text"]
-    assert str(record) in invalid["text"] and "不可读" in invalid["text"]
+    assert invalid["state"] == "error" and f"Target: {first}" in invalid["text"]
+    assert str(record) in invalid["text"] and "unreadable" in invalid["text"]
     passed("记录指向已移走目录时明确报错，不改写其他检出")
 
     install(moved)
     assert record.read_text() == f"repo={moved}\n"
     assert cli("portal-status")["synced"] is True
-    assert f"写入目标：{moved}" in workspace()["text"]
+    assert f"Target: {moved}" in workspace()["text"]
     passed("从新路径重复安装后原子重绑")
 
     broken_manifest = failed / "MANIFEST.tsv"
@@ -168,10 +168,10 @@ with tempfile.TemporaryDirectory(prefix="mycfg-repo-binding.") as directory:
                                    "after": live + "# pending from failed checkout\n"}))
     install(moved)
     refused = cli("portal-status", expected=1)
-    assert str(failed) in refused["error"] and "另一 My_config 工作区" in refused["error"]
+    assert str(failed) in refused["error"] and "another My_config checkout" in refused["error"]
     assert pending.exists() and portal_live.read_text() == live
     settled = cli("portal-status", override=failed)
-    assert settled["notice"] == "已清理未完成的 Portal 修改"
+    assert settled["notice"] == "Cleaned up the unfinished Portal change"
     assert not pending.exists() and portal_live.read_text() == live
     passed("换绑后拒绝回退其他 checkout 的 Portal 待提交状态，用原检出可清理")
 
@@ -183,7 +183,7 @@ with tempfile.TemporaryDirectory(prefix="mycfg-repo-binding.") as directory:
         "before": display_before, "after": display_before,
     }))
     refusal = cli("display-cancel", "fixture", expected=1)
-    assert str(failed) in refusal["error"] and "另一 My_config 工作区" in refusal["error"]
+    assert str(failed) in refusal["error"] and "another My_config checkout" in refusal["error"]
     assert display_pending.exists() and display_live.read_text() == display_before
     display_pending.unlink()
     passed("换绑后拒绝回退其他 checkout 的显示预览")
@@ -193,7 +193,7 @@ with tempfile.TemporaryDirectory(prefix="mycfg-repo-binding.") as directory:
     install(trailing)
     assert record.read_text() == f"repo={trailing}\n"
     assert cli("portal-status")["synced"] is True
-    assert f"写入目标：{trailing}" in workspace()["text"]
+    assert f"Target: {trailing}" in workspace()["text"]
     passed("记录保留路径末尾空格，含末尾空格的已装命令可正常定位")
 
     newline = (tmp / "checkout-line\n").resolve()
@@ -214,7 +214,7 @@ with tempfile.TemporaryDirectory(prefix="mycfg-repo-binding.") as directory:
     assert "无法写入 My_config 工作区记录" in refused.stderr and "必须是普通文件" in refused.stderr
     assert record.is_dir() and marker.read_text() == "keep\n"
     assert not list(record.parent.glob(".repo.*")) and not list(record.glob(".repo.*"))
-    assert "普通文件" in cli("portal-status", expected=1)["error"]
+    assert "regular file" in cli("portal-status", expected=1)["error"]
     marker.unlink()
     record.rmdir()
     install(moved)

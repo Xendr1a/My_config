@@ -22,13 +22,13 @@ POSITION = re.compile(r"(-?[0-9]+),(-?[0-9]+)")
 
 def scale_number(raw):
     if not re.fullmatch(r"(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)", raw) or len(raw) > 24:
-        raise Problem("缩放需要 0.1 至 10 之间的数值")
+        raise Problem("Scale must be a number from 0.1 to 10")
     try:
         value = Decimal(raw)
     except InvalidOperation as error:
-        raise Problem("缩放需要 0.1 至 10 之间的数值") from error
+        raise Problem("Scale must be a number from 0.1 to 10") from error
     if not value.is_finite() or not Decimal("0.1") <= value <= 10:
-        raise Problem("缩放需要 0.1 至 10 之间的数值")
+        raise Problem("Scale must be a number from 0.1 to 10")
     return value
 
 
@@ -41,22 +41,22 @@ def logical_scale(scale):
 def position(raw):
     match = POSITION.fullmatch(raw)
     if not match:
-        raise Problem("位置需要写成 X,Y 两个整数")
+        raise Problem("Position must be two integers: X,Y")
     x, y = map(int, match.groups())
     if not all(-(2**31) <= axis < 2**31 for axis in (x, y)):
-        raise Problem("位置超出 32 位整数范围")
+        raise Problem("Position is outside the 32-bit integer range")
     return x, y
 
 
 def mode(raw):
     match = MODE.fullmatch(raw)
     if not match:
-        raise Problem("档位需要明确的尺寸和刷新率，例如 2240x1400@60.002")
+        raise Problem("Mode needs an explicit size and refresh rate, e.g. 2240x1400@60.002")
     width, height, hz = match.groups()
     mhz = int(Decimal(hz) * 1000)
     values = (int(width), int(height), mhz)
     if not all(0 < value < 2**31 for value in values):
-        raise Problem("分辨率或刷新率超出支持范围")
+        raise Problem("Resolution or refresh rate is out of range")
     return values
 
 
@@ -79,9 +79,9 @@ def fields(tokens):
             elif key == "adaptive_sync" and value in ("on", "off"):
                 pass
             else:
-                raise Problem(f"未知或不完整的输出参数 {key}")
+                raise Problem(f"Unknown or incomplete output option {key}")
         if key in result:
-            raise Problem(f"重复的输出参数 {key}")
+            raise Problem(f"Duplicate output option {key}")
         result[key] = value
     return result
 
@@ -118,7 +118,7 @@ class KanshiConfig:
             try:
                 code = line.partition("#")[0]
                 if "\0" in line or not code.isascii() or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f'\\]", code):
-                    raise Problem("输出指令含不支持的字符")
+                    raise Problem("Output directive contains unsupported characters")
                 tokens = shlex.split(line, comments=True)
                 if not tokens:
                     continue
@@ -129,7 +129,7 @@ class KanshiConfig:
                         continue
                     value = fields(tokens)
                     if len(value) != 1 or block.values.keys() & value.keys():
-                        raise Problem("输出块每行应有一个唯一参数")
+                        raise Problem("Each line of an output block needs one unique option")
                     block.values.update(value)
                     block.properties[next(iter(value))] = index
                 elif tokens == ["}"] and profile is not None:
@@ -137,36 +137,36 @@ class KanshiConfig:
                 elif tokens[0] == "profile" and profile is None and len(tokens) == 3 and tokens[2] == "{":
                     profile = tokens[1]
                     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", profile) or profile in self.profiles:
-                        raise Problem(f"无效或重复档位 {profile}")
+                        raise Problem(f"Invalid or duplicate profile {profile}")
                     self.profiles[profile] = {}
                 elif tokens[0] == "output" and len(tokens) >= 2:
                     name, params = tokens[1], tokens[2:]
                     outputs = self.defaults if profile is None else self.profiles[profile]
                     if name not in CONNECTORS or name in outputs:
-                        raise Problem(f"未知或重复输出 {name}")
+                        raise Problem(f"Unknown or duplicate output {name}")
                     output = outputs[name] = Output(name, index)
                     if params == ["{"]:
                         block = output
                     else:
                         output.values = fields(params)
                 else:
-                    raise Problem("无法编辑此指令，请保留原文件并从终端检查")
+                    raise Problem("Cannot edit this directive; keep the file and check it from a terminal")
             except (Problem, ValueError) as error:
-                raise Problem(f"kanshi/config 第 {index + 1} 行：{error}") from error
+                raise Problem(f"kanshi/config line {index + 1}: {error}") from error
         if block is not None or profile is not None:
-            raise Problem("kanshi/config 有未关闭的块")
+            raise Problem("kanshi/config has an unclosed block")
         if not REQUIRED_PROFILES.keys() <= self.profiles.keys():
-            raise Problem("kanshi/config 需要保留三个现有档位")
+            raise Problem("kanshi/config must keep the three existing profiles")
         for name, outputs in self.profiles.items():
             if name in REQUIRED_PROFILES and outputs.keys() != REQUIRED_PROFILES[name]:
-                raise Problem(f"{name} 的连接器集合已改变")
+                raise Problem(f"{name} has a different set of connectors")
             values = [self.effective(name, connector) for connector in outputs]
             areas = [self.area(value) for value in values if value["enabled"]]
             if not areas:
-                raise Problem(f"{name} 至少需要启用一块屏幕")
+                raise Problem(f"{name} needs at least one enabled screen")
             for (left, top, right, bottom), (left2, top2, right2, bottom2) in combinations(areas, 2):
                 if max(left, left2) < min(right, right2) and max(top, top2) < min(bottom, bottom2):
-                    raise Problem(f"{name} 中的屏幕位置重叠")
+                    raise Problem(f"{name} has overlapping screens")
 
     def matching(self, outputs):
         # kanshi switch requires every connected head to have a matching output,
@@ -182,14 +182,14 @@ class KanshiConfig:
         scale = logical_scale(value["scale"])
         right, bottom = x + floor(w / scale + 0.5), y + floor(h / scale + 0.5)
         if right >= 2**31 or bottom >= 2**31:
-            raise Problem(f'{value["name"]} 的逻辑屏幕超出坐标范围')
+            raise Problem(f'{value["name"]} logical area is outside the coordinate range')
         return x, y, right, bottom
 
     def effective(self, profile, name):
         default = self.defaults[name].values if name in self.defaults else {}
         values = default | self.profiles[profile][name].values
         if not {"mode", "enabled", "scale", "position"} <= values.keys():
-            raise Problem(f"{profile} 的 {name} 缺少模式、开关、缩放或位置")
+            raise Problem(f"{name} in {profile} lacks a mode, on/off, scale or position")
         width, height, refresh = mode(values["mode"])
         x, y = position(values["position"])
         vrr = values.get("adaptive_sync")
@@ -216,13 +216,13 @@ class KanshiConfig:
 
     def edited(self, profile, name, enabled, refresh, scale, coords, connected):
         if name not in self.profiles.get(profile, {}):
-            raise Problem("所选档位中没有此输出")
+            raise Problem("The selected profile has no such output")
         current = self.effective(profile, name)
         scale = scale_number(scale)
         x, y = position(coords)
         rates = self.rates(profile, name, connected)
         if refresh != current["refresh"] and refresh not in rates:
-            raise Problem("刷新率不在当前尺寸的已知模式中")
+            raise Problem("Refresh rate is not a known mode for this size")
         changes = {}
         if enabled != current["enabled"]:
             changes["enabled"] = "enable" if enabled else "disable"
@@ -234,7 +234,7 @@ class KanshiConfig:
         if (x, y) != (current["x"], current["y"]):
             changes["position"] = f"{x},{y}"
         if not changes:
-            raise Problem("档位参数没有变化")
+            raise Problem("No profile settings changed")
         output = self.profiles[profile][name]
         defaults = self.defaults[name].values if name in self.defaults else {}
         for key, value in changes.items():

@@ -1,9 +1,10 @@
 # TSV：仓库路径、安装路径、权限(user/root)、说明四个必填字段；可选第五字段 state 表示运行时状态（check-sync 不计内容漂移，缺失仍失败）
 niri/config.kdl	~/.config/niri/config.kdl	user	niri 主配置：启动焦点、键位、启动项
 niri/noctalia.kdl	~/.config/niri/noctalia.kdl	user	Noctalia 生成的 niri 焦点框/边框配色，缺失时初始化	state
+niri/mycfg-layout.kdl	~/.config/niri/mycfg-layout.kdl	user	默认窗口布局（新窗口模式、列对齐与宽度），由桌面管理面板维护
 niri/outputs.kdl	~/.config/niri/outputs.kdl	user	输出布局：由 Noctalia niri-displays 面板生成	state
 niri/displays-policy.json	~/.config/niri/displays-policy.json	user	niri-displays 面板的策略（插外接屏时关内屏）	state
-xdg-desktop-portal/niri-portals.conf	~/.config/xdg-desktop-portal/niri-portals.conf	user	niri Portal：文件选择、访问授权和通知 GTK，截图 wlr，屏幕共享优先 niri
+xdg-desktop-portal/niri-portals.conf	~/.config/xdg-desktop-portal/niri-portals.conf	user	niri Portal：文件选择 Luciole、访问授权和通知 GTK，截图 wlr，屏幕共享优先 niri
 autostart/com.pylogmon.Manggo.desktop	~/.config/autostart/com.pylogmon.Manggo.desktop	user	Manggo 登录自启（应用管理，保留已有设置）	state
 alacritty/alacritty.toml	~/.config/alacritty/alacritty.toml	user	终端主配置
 alacritty/themes/noctalia.toml	~/.config/alacritty/themes/noctalia.toml	user	Noctalia 生成的 Alacritty 配色，缺失时初始化	state
@@ -54,7 +55,8 @@ local/bin/screenshot-annotate	~/.local/bin/screenshot-annotate	user	区域截图
 local/bin/ocr-region	~/.local/bin/ocr-region	user	区域截图 OCR（chi_sim+eng）到剪贴板
 local/bin/manggo-screenshot-translate	~/.local/bin/manggo-screenshot-translate	user	冻结画面，选区 OCR 后交给 Manggo 翻译
 local/bin/mycfg-desktop	~/.local/bin/mycfg-desktop	user	桌面管理命令与确认回退入口
-local/lib/mycfg-desktop/	~/.local/lib/mycfg-desktop/	user	显示、Portal、默认应用与维护检查
+local/share/dbus-1/services/org.freedesktop.FileManager1.service	~/.local/share/dbus-1/services/org.freedesktop.FileManager1.service	user	FileManager1 交给 Luciole（优先于 Nautilus 的系统服务文件）
+local/lib/mycfg-desktop/	~/.local/lib/mycfg-desktop/	user	显示、窗口布局、Portal、默认应用与维护检查
 local/bin/solo-display	~/.local/bin/solo-display	user	只留焦点显示器 / 全部打开（toggle，依赖 jq）
 local/bin/scene	~/.local/bin/scene	user	场景切换：写作/演示/打题（打题=题目目录+工具箱 Web 界面），同键再按退出并还原
 local/bin/steam-fix	~/.local/bin/steam-fix	user	Steam 启动修复：清 pipe 死锁 + 软件渲染跑 UI（niri/Xwayland）
