@@ -29,7 +29,7 @@ def eventually(predicate):
 
 def desktop_entry(tmp, env):
     start, shortcuts = "bar.default.start", "control_center.shortcuts"
-    launcher = "mycfg/desktop:launcher"
+    launcher = "desktop"
     old_types = ["wifi", "bluetooth", "mycfg/desktop:caffeine", "nightlight", "notification", "power_profile"]
     initial = {
         start: '[ "sysmon", "ram", "media" ]',
@@ -85,7 +85,7 @@ def noctalia_post(tmp, home, env):
     runtime = tmp / "noctalia-runtime.json"
     entry_state = home / ".local/state/my_config/noctalia-entry"
     legacy = {
-        start: '[ "sysmon", "ram", "media" ]',
+        start: '[ "sysmon", "ram", "media", "mycfg/desktop:launcher" ]',
         shortcuts: '[{type = "wifi"}, {type = "mycfg/desktop:caffeine"}]',
         "idle.behavior.lock-and-suspend.enabled": "true",
         "wallpaper.path": '"gui-choice.png"',
@@ -102,7 +102,7 @@ def noctalia_post(tmp, home, env):
 
     run_post(0)
     merged = json.loads(runtime.read_text())
-    assert tomllib.loads("v = " + merged[start])["v"] == ["mycfg/desktop:launcher", "sysmon", "ram", "media"]
+    assert tomllib.loads("v = " + merged[start])["v"] == ["desktop", "sysmon", "ram", "media"]
     assert [item["type"] for item in tomllib.loads("v = " + merged[shortcuts])["v"]] == ["wifi", "caffeine"]
     assert merged["idle.behavior.lock-and-suspend.enabled"] == "true"
     assert merged["wallpaper.path"] == legacy["wallpaper.path"] and merged["plugins.enabled"] == legacy["plugins.enabled"]
@@ -180,7 +180,7 @@ def mime_defaults(tmp, home, env, cli):
     text = mime.read_text()
     assert "x-scheme-handler/https=firefox.desktop;" in text
     for line in ("text/html=google-chrome.desktop;", "x-scheme-handler/http=google-chrome.desktop;",
-                 "inode/directory=org.gnome.Nautilus.desktop;",
+                 "inode/directory=dev.noctalia.luciole.desktop;",
                  "x-scheme-handler/mailto=org.mozilla.Thunderbird.desktop;"):
         assert line in text
     assert "application/zip=other.desktop;" in text
@@ -198,7 +198,7 @@ def mime_defaults(tmp, home, env, cli):
     }
     directory = next(item for item in status["types"] if item["name"] == "inode/directory")
     mail = next(item for item in status["types"] if item["name"] == "x-scheme-handler/mailto")
-    assert directory["current"] == "org.gnome.Nautilus.desktop"
+    assert directory["current"] == "dev.noctalia.luciole.desktop"
     assert mail["current"] == "org.mozilla.Thunderbird.desktop"
     passed("新装只补缺失的 MIME 键，保留用户明确设置与其他组，重复安装无变化")
 
@@ -268,7 +268,7 @@ def mime_defaults(tmp, home, env, cli):
     text = scoped.read_text()
     assert "text/html=firefox.desktop;" in text
     for line in ("x-scheme-handler/http=google-chrome.desktop;", "x-scheme-handler/https=google-chrome.desktop;",
-                 "inode/directory=org.gnome.Nautilus.desktop;",
+                 "inode/directory=dev.noctalia.luciole.desktop;",
                  "x-scheme-handler/mailto=org.mozilla.Thunderbird.desktop;"):
         assert line in text
     assert mime.read_text() == "[Default Applications]\napplication/zip=other.desktop;\n"
@@ -312,18 +312,18 @@ def mime_defaults(tmp, home, env, cli):
     passed("系统关联只作回退，用户文件补齐 Chrome 后实际默认随之切换")
 
     fixture_apps = tmp / "files/applications"
-    (fixture_apps / "org.gnome.Nautilus.desktop").unlink()
+    (fixture_apps / "dev.noctalia.luciole.desktop").unlink()
     (fixture_apps / "org.mozilla.Thunderbird.desktop").unlink()
     mime.write_text("[Default Applications]\napplication/zip=other.desktop;\n")
     result = cli("mime-defaults", "--apply")
     skipped = {item["mime"]: item["reason"] for item in result["skipped"]}
-    assert "候选未安装" in skipped["inode/directory"]
-    assert "候选未安装" in skipped["x-scheme-handler/mailto"]
+    assert "candidate not installed" in skipped["inode/directory"]
+    assert "candidate not installed" in skipped["x-scheme-handler/mailto"]
     assert "inode/directory=" not in mime.read_text()
-    desktop("org.gnome.Nautilus", "application/zip")
+    desktop("dev.noctalia.luciole", "application/zip")
     result = cli("mime-defaults", "--apply")
     skipped = {item["mime"]: item["reason"] for item in result["skipped"]}
-    assert "未声明" in skipped["inode/directory"]
+    assert "does not declare" in skipped["inode/directory"]
     assert "inode/directory=" not in mime.read_text()
     passed("候选未安装或未声明时跳过对应键，不写占位默认")
 
@@ -396,7 +396,7 @@ def main(tmp):
     for app, types in {
         "google-chrome.desktop": "text/html;x-scheme-handler/http;x-scheme-handler/https;",
         "firefox.desktop": "text/html;x-scheme-handler/http;x-scheme-handler/https;",
-        "org.gnome.Nautilus.desktop": "inode/directory;",
+        "dev.noctalia.luciole.desktop": "inode/directory;",
         "org.mozilla.Thunderbird.desktop": "x-scheme-handler/mailto;",
     }.items():
         (applications / app).write_text(
@@ -406,12 +406,12 @@ def main(tmp):
         shutil.copyfile(root / "test/lib/desktop-mocks.py", script)
         script.chmod(0o755)
     plan = subprocess.run([root / "install.sh"], env=env, text=True, capture_output=True, check=True)
-    assert "MIME 默认应用：将补齐" in plan.stdout
+    assert "MIME defaults: to add" in plan.stdout
     assert not (home / ".config/mimeapps.list").exists()
     subprocess.run([root / "install.sh", "--apply"], env=env, check=True, stdout=subprocess.DEVNULL)
     seeded = (home / ".config/mimeapps.list").read_text()
     for line in ("text/html=google-chrome.desktop;", "x-scheme-handler/http=google-chrome.desktop;",
-                 "x-scheme-handler/https=google-chrome.desktop;", "inode/directory=org.gnome.Nautilus.desktop;",
+                 "x-scheme-handler/https=google-chrome.desktop;", "inode/directory=dev.noctalia.luciole.desktop;",
                  "x-scheme-handler/mailto=org.mozilla.Thunderbird.desktop;"):
         assert line in seeded
     destination = home / ".local/share/noctalia/plugins/mycfg-desktop"
@@ -429,11 +429,14 @@ def main(tmp):
         "wifi", "bluetooth", "caffeine", "nightlight", "notification", "power_profile",
     ]
     shell_state = tomllib.loads((home / ".local/state/noctalia/settings.toml").read_text())
+    repo_state = tomllib.loads((root / "noctalia/settings.toml").read_text())
     builtin_templates = shell_state["theme"]["templates"]["builtin_ids"]
     assert "kitty" in builtin_templates and "foot" not in builtin_templates
-    assert shell_state["bar"]["default"]["start"] == shell_config["bar"]["default"]["start"] == [
-        "mycfg/desktop:launcher", "sysmon", "ram", "media",
-    ]
+    assert shell_state["bar"]["default"]["start"] == repo_state["bar"]["default"]["start"]
+    assert shell_config["bar"]["default"]["start"] == ["desktop", "sysmon", "ram", "media"]
+    assert shell_config["widget"]["desktop"]["type"] == "mycfg/desktop:launcher"
+    assert "desktop" in shell_state["bar"]["default"]["start"]
+    assert "mycfg/desktop:launcher" not in shell_state["bar"]["default"]["start"]
     assert shell_state["idle"]["behavior"]["lock-and-suspend"]["enabled"] is False
     assert shell_config["idle"]["behavior"]["lock-and-suspend"]["enabled"] is False
     dropin = home / ".config/systemd/user/niri-screenshare.service.d/10-mycfg-no-portal-config.conf"
@@ -456,14 +459,17 @@ def main(tmp):
 
     display = home / ".config/kanshi/config"
     portal = home / ".config/xdg-desktop-portal/niri-portals.conf"
+    layout = home / ".config/niri/mycfg-layout.kdl"
     display_repo = repo / "kanshi/config"
     portal_repo = repo / "xdg-desktop-portal/niri-portals.conf"
-    for file in (display_repo, portal_repo):
+    layout_repo = repo / "niri/mycfg-layout.kdl"
+    for file in (display_repo, portal_repo, layout_repo):
         file.parent.mkdir()
         shutil.copyfile(root / file.relative_to(repo), file)
     (repo / "MANIFEST.tsv").write_text(
         "kanshi/config\t~/.config/kanshi/config\tuser\tdisplay\n"
         "xdg-desktop-portal/niri-portals.conf\t~/.config/xdg-desktop-portal/niri-portals.conf\tuser\tportal\n"
+        "niri/mycfg-layout.kdl\t~/.config/niri/mycfg-layout.kdl\tuser\tlayout\n"
     )
     for file in ("tools/check-sync.sh", "tool/mycfg-pkgs", "tool/mycfg-migrate"):
         target = repo / file
@@ -472,6 +478,12 @@ def main(tmp):
     (repo / "packages").mkdir()
     (repo / "migrations").mkdir()
     (repo / "packages/official.txt").write_text("example-installed\n")
+    # 仓库里的布局文件保留用户的当前偏好；测试固定用默认值，避免依赖本机选择。
+    sys.path.insert(0, str(home / ".local/lib/mycfg-desktop"))
+    import layout as layout_module
+    base_layout = layout_module.render(layout_module.settings())
+    layout.write_text(base_layout)
+    layout_repo.write_text(base_layout)
     base_display, base_portal = display.read_text(), portal.read_text()
     mode = lambda hertz: dict(width=2240, height=1400, refresh_rate=hertz)
     output = {"eDP-1": {"modes": [mode(60002), mode(60000)], "current_mode": 0, "vrr_enabled": True,
@@ -494,7 +506,7 @@ def main(tmp):
     assert initial["active"] == "mobile" and initial["outputs"][0]["current"] == mode(60002)
     assert initial["outputs"][0]["vrr"] and len(initial["profiles"]) == 5
     args = ("mobile", "eDP-1", "on", "60000", "1.25", "--position=0,10")
-    assert "至少" in visual("mobile", "eDP-1", "off", "60002", "1.166667", "--position=0,0", ok=False)["error"]
+    assert "at least one enabled screen" in visual("mobile", "eDP-1", "off", "60002", "1.166667", "--position=0,0", ok=False)["error"]
     assert display.read_text() == base_display and not pending.exists()
     passed("拒绝禁用档位最后一块屏幕，保持配置与定时器状态")
 
@@ -519,12 +531,12 @@ def main(tmp):
     # can trigger this rollback after the caller has already exited.
     eventually(lambda: not pending.exists())
     assert display.read_text() == display_repo.read_text() == base_display
-    assert cli("display-status")["notice"]["message"].startswith("确认超时")
+    assert cli("display-status")["notice"]["message"].startswith("Confirmation timed out")
     change = visual(*args)
     expired = json.loads(pending.read_text())
     expired["deadline"] = time.time() - 1
     pending.write_text(json.dumps(expired))
-    assert "确认超时" in cli("display-confirm", change["id"], ok=False)["error"]
+    assert "Confirmation timed out" in cli("display-confirm", change["id"], ok=False)["error"]
     assert display.read_text() == display_repo.read_text() == base_display
     passed("取消和脱离调用方的到时定时器均恢复显示")
 
@@ -536,9 +548,9 @@ def main(tmp):
         assert display.read_text() == display_repo.read_text() == base_display and not pending.exists()
     passed("定时器失败、kanshi 拒绝、合成器未应用均保持或恢复原配置")
 
-    assert "已知模式" in visual("docked-dp2", "DP-2", "on", "144000", "1", "--position=0,0", ok=False)["error"]
+    assert "known mode" in visual("docked-dp2", "DP-2", "on", "144000", "1", "--position=0,0", ok=False)["error"]
     change = visual("docked-dp2", "DP-2", "on", "200000", "1.1", "--position=0,0")
-    assert "等待对应外屏" in change["message"] and "output DP-2 enable scale 1.1" in display.read_text()
+    assert "waits for its external display" in change["message"] and "output DP-2 enable scale 1.1" in display.read_text()
     cli("display-cancel", change["id"])
     assert display.read_text() == base_display
     passed("离线 DP 档可保存已知模式，未知刷新率拒绝且原档位完整")
@@ -593,15 +605,15 @@ def main(tmp):
 
     cli("display-restore", status["revision"], "--seconds=3")
     assert cli("display-status")["active"] == "docked-dp1-dual"
-    assert "待确认" in cli("display-cycle", ok=False)["error"]
+    assert "pending" in cli("display-cycle", ok=False)["error"]
     eventually(lambda: not pending.exists())
     assert cli("display-status")["active"] == "docked-dp1"
-    assert cli("display-status")["notice"]["message"].startswith("确认超时")
+    assert cli("display-status")["notice"]["message"].startswith("Confirmation timed out")
     restore = cli("display-restore", status["revision"], "--seconds=3")
     cli("display-confirm", restore["id"])
     assert cli("display-status")["active"] == "docked-dp1-dual"
     inactive = visual("docked-dp1", "DP-1", "on", "200000", "1.1", "--position=0,0")
-    assert "切换到该档位时生效" in inactive["message"] and cli("display-status")["active"] == "docked-dp1-dual"
+    assert "apply when switching to that profile" in inactive["message"] and cli("display-status")["active"] == "docked-dp1-dual"
     cli("display-cancel", inactive["id"])
     edited = visual("docked-dp1-dual", "eDP-1", "on", "60002", "1.25", "--position=2560,0")
     assert cli("display-status")["active"] == "docked-dp1-dual"
@@ -625,9 +637,9 @@ def main(tmp):
     reload_outputs(output)
     assert cli("display-cycle")["changed"] is False and not cli("display-status")["can_restore"]
     outputs_path.write_text(json.dumps(output | {"DP-3": external}))
-    assert "没有可用" in cli("display-cycle", ok=False)["error"]
+    assert "usable" in cli("display-cycle", ok=False)["error"]
     outputs_path.write_text(json.dumps({"eDP-1": output["eDP-1"] | {"modes": [mode(50000)]}}))
-    assert "没有可用" in cli("display-cycle", ok=False)["error"]
+    assert "usable" in cli("display-cycle", ok=False)["error"]
     assert display.read_text() == display_repo.read_text() == base_display and not pending.exists()
     reload_outputs(output)
     passed("拔掉外接后只剩内屏，额外连接或无可用模式时拒绝切换")
@@ -651,10 +663,52 @@ def main(tmp):
             raise AssertionError("last-moment replacement should report a conflict")
     passed("模拟比较后、交换前的竞态，保留抢先落地的修改")
 
+    status = cli("layout-status")
+    assert status["settings"] == {"mode": "tiled", "align": "left", "width": "half",
+                                  "center-single": "off"}
+    assert status["synced"] and not status["manual"] and not status["can_restore"]
+    assert status["file"] == str(layout)
+    assert [option["id"] for option in status["options"]["mode"]] == [
+        "tiled", "floating", "maximized", "fullscreen",
+    ]
+    changed = cli("layout-set", status["revision"], "mode=floating", "align=center",
+                  "width=two-thirds", "center-single=on")
+    assert "niri" in changed["message"]
+    saved = layout.read_text()
+    assert layout_repo.read_text() == saved
+    for line in ('center-focused-column "always"', "always-center-single-column",
+                 "proportion 0.66667", "open-floating true"):
+        assert line in saved
+    current = cli("layout-status")
+    assert current["settings"] == {"mode": "floating", "align": "center",
+                                   "width": "two-thirds", "center-single": "on"}
+    assert current["can_restore"] and not current["manual"]
+    cli("layout-set", current["revision"], "mode=sideways", ok=False)
+    cli("layout-set", current["revision"], "gaps=4", ok=False)
+    cli("layout-set", "stale", "mode=tiled", ok=False)
+    assert layout.read_text() == saved and layout_repo.read_text() == saved
+    cli("layout-restore", current["revision"])
+    assert layout.read_text() == layout_repo.read_text() == base_layout
+    assert cli("layout-status")["settings"]["mode"] == "tiled"
+    passed("窗口布局按 revision 保存四组默认值，校验键值并恢复上一份")
+
+    manual = base_layout.replace('    center-focused-column "never"\n',
+                                 '    center-focused-column "never"\n    gaps 12\n')
+    layout.write_text(manual)
+    layout_repo.write_text(manual)
+    status = cli("layout-status")
+    assert status["manual"] and status["settings"]["mode"] == "tiled"
+    cli("layout-set", status["revision"], "mode=tiled", ok=False)
+    assert layout.read_text() == manual
+    layout.write_text(base_layout)
+    layout_repo.write_text(base_layout)
+    passed("窗口布局的受管块被手改时只读，拒绝覆盖")
+
     descriptors = tmp / "portals"
     descriptors.mkdir()
     portal_descriptors = {}
-    for name, interfaces in {"gtk": ("FileChooser",), "gnome": ("FileChooser", "ScreenCast"),
+    for name, interfaces in {"gtk": ("FileChooser",), "luciole": ("FileChooser",),
+                             "gnome": ("FileChooser", "ScreenCast"),
                              "niri": ("ScreenCast",), "wlr": ("ScreenCast",)}.items():
         qualified = ";".join(f"org.freedesktop.impl.portal.{item}" for item in interfaces)
         portal_descriptors[name] = (
@@ -666,9 +720,9 @@ def main(tmp):
     screen = next(item for item in p["interfaces"] if item["name"] == "ScreenCast")
     assert screen["configured"] == "niri;gnome;" and screen["available"] == ["gnome", "niri", "wlr"]
     assert screen["presets"] == [
-        {"id": "niri-priority", "label": "Niri 优先，GNOME 后备", "sequence": "niri;gnome;",
+        {"id": "niri-priority", "label": "Niri first, GNOME fallback", "sequence": "niri;gnome;",
          "missing": [], "available": True},
-        {"id": "gnome-only", "label": "仅 GNOME", "sequence": "gnome;", "missing": [], "available": True},
+        {"id": "gnome-only", "label": "GNOME only", "sequence": "gnome;", "missing": [], "available": True},
     ]
     (descriptors / "niri.portal").unlink()
     missing = next(item for item in cli("portal-status")["interfaces"] if item["name"] == "ScreenCast")
@@ -699,12 +753,12 @@ def main(tmp):
     assert portal.read_text() == portal_repo.read_text() == with_gnome
     cli("portal-restore", cli("portal-status")["revision"])
     assert portal.read_text() == portal_repo.read_text() == base_portal
-    assert "待 Portal" in cli("portal-set", p["revision"], "ScreenCast", "wlr")["message"]
+    assert "Portal frontend" in cli("portal-set", p["revision"], "ScreenCast", "wlr")["message"]
     p = cli("portal-status")
     with_wlr = base_portal.replace("ScreenCast=niri;gnome;", "ScreenCast=wlr;")
     assert portal.read_text() == portal_repo.read_text() == with_wlr
     cli("portal-set", p["revision"], "FileChooser", "gnome")
-    assert portal.read_text() == with_wlr.replace("FileChooser=gtk;", "FileChooser=gnome;")
+    assert portal.read_text() == with_wlr.replace("FileChooser=luciole;gtk;", "FileChooser=gnome;")
     cli("portal-restore", cli("portal-status")["revision"])
     assert portal.read_text() == portal_repo.read_text() == with_wlr
     (tmp / "portal-start").write_text(str(time.time_ns() // 1000 + 100000000))
@@ -717,12 +771,12 @@ def main(tmp):
     passed("Portal 两个接口独立、回退保留其他键、活动共享时只保存待生效")
 
     interrupted = state / "portal-pending.json"
-    partial = with_wlr.replace("FileChooser=gtk;", "FileChooser=gnome;")
+    partial = with_wlr.replace("FileChooser=luciole;gtk;", "FileChooser=gnome;")
     interrupted.write_text(json.dumps({"repo": str(repo), "before": with_wlr, "after": partial}))
     portal.write_text(partial)
     other = with_wlr + "# user changed portal during save\n"
     portal_repo.write_text(other)
-    assert "并发修改已保留" in cli("portal-status")["notice"]
+    assert "concurrent changes were kept" in cli("portal-status")["notice"]
     assert portal.read_text() == with_wlr and portal_repo.read_text() == other and not interrupted.exists()
     broken_portal = with_wlr + "[preferred]\n"
     portal.write_text(broken_portal)
@@ -736,19 +790,21 @@ def main(tmp):
     mime_defaults(tmp, home, env, cli)
 
     checks = {check["name"]: check for check in cli("maintenance")["checks"]}
-    assert checks["工作区"]["state"] == "ok" and str(repo) in checks["工作区"]["text"]
+    assert checks["Workspace"]["state"] == "ok" and str(repo) in checks["Workspace"]["text"]
     assert all(check["state"] == "ok" for check in checks.values())
     (repo / "packages/official.txt").write_text("example-missing\n")
     (repo / "migrations/001-example.sh").write_text("exit 99\n")
     display.write_text(base_display + "# drift\n")
+    layout.write_text(base_layout + "# drift\n")
     checks = {check["name"]: check for check in cli("maintenance")["checks"]}
-    assert checks["工作区"]["state"] == "ok"
+    assert checks["Workspace"]["state"] == "ok"
     assert all(checks[name]["state"] == "attention" for name in (
-        "同步检查", "软件包", "迁移", "kanshi/config"))
-    assert "example-missing" in checks["软件包"]["text"] and "001-example.sh" in checks["迁移"]["text"]
+        "Sync check", "Packages", "Migrations", "kanshi/config", "niri/mycfg-layout.kdl"))
+    assert "example-missing" in checks["Packages"]["text"] and "001-example.sh" in checks["Migrations"]["text"]
     assert "+# drift" in checks["kanshi/config"]["text"]
+    assert "+# drift" in checks["niri/mycfg-layout.kdl"]["text"]
     (tmp / "pacman-failure").touch()
-    assert {check["name"]: check for check in cli("maintenance")["checks"]}["软件包"]["state"] == "error"
+    assert {check["name"]: check for check in cli("maintenance")["checks"]}["Packages"]["state"] == "error"
     passed("维护复用既有检查，区分缺包、漂移、待迁移和工具错误")
 
 

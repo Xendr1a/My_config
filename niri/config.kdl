@@ -19,6 +19,7 @@ layer-rule {
   place-within-backdrop true
 }
 
+// 本机回退（无 niri 26.04-1.2 / PR niri-wm/niri#4105 补丁时不能写 ignore-opacity，整份配置会解析失败）：
 // 通知/OSD 原生半透明（background_opacity = 0.90），关闭合成器模糊避免圆角边缘 1-2px 伪影。
 layer-rule {
     match namespace="^noctalia-(notification|osd)$"
@@ -97,15 +98,11 @@ layout {
     background-color "#0d1117"
     gaps 10
 
-    center-focused-column "never"
-
     preset-column-widths {
         proportion 0.33333
         proportion 0.5
         proportion 0.66667
     }
-
-    default-column-width { proportion 0.5; }
 
     focus-ring {
         width 3
@@ -129,6 +126,9 @@ layout {
         color "#00000080"
     }
 }
+
+// 默认窗口布局（新窗口模式、列对齐与宽度）由桌面管理面板维护。
+include "./mycfg-layout.kdl"
 
 // spawn-at-startup "waybar"
 
@@ -188,6 +188,12 @@ window-rule {
     clip-to-geometry true
 }
 
+// Luciole 的 Portal 文件选择器即使没有父窗口也按浮动对话框打开。
+window-rule {
+    match app-id=r#"^dev\.noctalia\.luciole-chooser$"#
+    open-floating true
+}
+
 // 平铺终端彼此不重叠，用 xray true 省电且切屏动画零闪烁
 window-rule {
     match app-id=r#"^(kitty|Alacritty|foot)$"#
@@ -237,7 +243,7 @@ binds {
     Mod+Shift+Slash { show-hotkey-overlay; }
 
     // 自定义快捷键
-    Mod+E hotkey-overlay-title="Open File Manager: Nautilus" { spawn "nautilus" "--new-window"; }
+    Mod+E hotkey-overlay-title="Open File Manager: Luciole" { spawn "luciole"; }
     // spawn 不走 shell，niri 自己的 PATH 里没有 ~/.local/bin，必须显式展开
     Mod+Shift+S repeat=false hotkey-overlay-title="Screenshot & Annotate" { spawn-sh "exec ~/.local/bin/screenshot-annotate"; }
     Mod+Shift+O repeat=false hotkey-overlay-title="OCR Region" { spawn-sh "exec ~/.local/bin/ocr-region"; }

@@ -6,6 +6,7 @@ import re
 from shutil import which
 
 from storage import DISPLAY, PORTAL, Problem, diff, paired, read, revision, run, save_pair, write_if
+from layout import LAYOUT
 
 
 PORTAL_PREVIOUS = "portal-previous.json"
@@ -13,20 +14,20 @@ PORTAL_PENDING = "portal-pending.json"
 PORTAL_INTERFACES = ("FileChooser", "ScreenCast")
 PORTAL_PRESETS = {
     "ScreenCast": (
-        {"id": "niri-priority", "label": "Niri 优先，GNOME 后备", "order": ("niri", "gnome")},
-        {"id": "gnome-only", "label": "仅 GNOME", "order": ("gnome",)},
+        {"id": "niri-priority", "label": "Niri first, GNOME fallback", "order": ("niri", "gnome")},
+        {"id": "gnome-only", "label": "GNOME only", "order": ("gnome",)},
     ),
 }
 PREFIX = "org.freedesktop.impl.portal."
 PORTAL_BUS = "org.freedesktop.portal.Desktop"
 PORTAL_PATH = "/org/freedesktop/portal/desktop"
 MIME_TYPES = {
-    "application/pdf": "PDF 文档",
-    "image/png": "PNG 图片",
-    "text/plain": "纯文本",
-    "text/html": "网页链接与 HTML",
-    "inode/directory": "目录",
-    "x-scheme-handler/mailto": "邮件链接",
+    "application/pdf": "PDF document",
+    "image/png": "PNG image",
+    "text/plain": "Plain text",
+    "text/html": "Web links & HTML",
+    "inode/directory": "Folders",
+    "x-scheme-handler/mailto": "Email links",
 }
 MIME_GROUP = {
     "text/html": ("text/html", "x-scheme-handler/http", "x-scheme-handler/https"),
@@ -35,7 +36,7 @@ MIME_DEFAULT_APPS = {
     "text/html": "google-chrome.desktop",
     "x-scheme-handler/http": "google-chrome.desktop",
     "x-scheme-handler/https": "google-chrome.desktop",
-    "inode/directory": "org.gnome.Nautilus.desktop",
+    "inode/directory": "dev.noctalia.luciole.desktop",
     "x-scheme-handler/mailto": "org.mozilla.Thunderbird.desktop",
 }
 
@@ -63,7 +64,7 @@ def set_key(text, section, key, value):
     if previous == value:
         return text
     if previous is not None and "\n" in previous:
-        raise Problem(f"{key} 含多行参数，请从终端编辑")
+        raise Problem(f"{key} has a multi-line value; edit it from a terminal")
     lines = text.splitlines(keepends=True)
     newline = "\r\n" if "\r\n" in text else "\n"
     headers = [(index, match[1]) for index, line in enumerate(lines)
@@ -71,7 +72,7 @@ def set_key(text, section, key, value):
     start = next((index for index, group in headers if group == section), None)
     if start is None:
         if old.has_section(section):
-            raise Problem(f"无法定位 {section}")
+            raise Problem(f"Cannot locate {section}")
         if lines and not text.endswith("\n"):
             lines[-1] += newline
         lines.extend((f"[{section}]{newline}", f"{key}={value}{newline}"))
@@ -86,18 +87,18 @@ def set_key(text, section, key, value):
         else:
             index = end
             if previous is not None:
-                raise Problem(f"无法定位 {section} 中的 {key}")
+                raise Problem(f"Cannot locate {key} in {section}")
             if not lines[index - 1].endswith("\n"):
                 lines[index - 1] += newline
             lines.insert(index, f"{key}={value}{newline}")
     candidate = "".join(lines)
     check = ini(candidate)
     if check.get(section, key) != value:
-        raise Problem(f"无法安全更新 {key}")
+        raise Problem(f"Cannot safely update {key}")
     for group in old.sections():
         if any(check.get(group, name, fallback=None) != item
                for name, item in old.items(group) if (group, name) != (section, key)):
-            raise Problem(f"修改影响了 {group} 中的其他配置")
+            raise Problem(f"The change also affected other settings in {group}")
     return candidate
 
 
@@ -123,7 +124,7 @@ def available_portals():
 def configured_portal(text):
     parsed = ini(text)
     if not parsed.has_section("preferred"):
-        raise Problem("niri-portals.conf 缺少 [preferred]")
+        raise Problem("niri-portals.conf has no [preferred] section")
     return parsed["preferred"]
 
 
@@ -144,8 +145,8 @@ def settle_portal(workspace):
     if record is None:
         return None
     if record["repo"] != str(workspace.repo):
-        raise Problem(f"未完成的 Portal 修改来自另一 My_config 工作区（{record['repo']}）；"
-                      "请用该检出或设置 MYCONFIG_REPO 后处理，未改动当前工作区")
+        raise Problem(f"An unfinished Portal change came from another My_config checkout ({record['repo']}); "
+                      "use that checkout or set MYCONFIG_REPO; the current checkout was not changed")
     live, source, current, repo = paired(workspace, PORTAL)
     before, after = record["before"], record["after"]
     notice = None
@@ -157,9 +158,9 @@ def settle_portal(workspace):
         for path, contents in ((live, current), (source, repo)):
             if contents == after:
                 write_if(path, after, before)
-        notice = "已清理未完成的 Portal 修改"
+        notice = "Cleaned up the unfinished Portal change"
         if any(contents not in (before, after) for contents in (current, repo)):
-            notice += "，并发修改已保留，请检查维护页中的差异"
+            notice += "; concurrent changes were kept, review them in Maintenance"
     (workspace.state / PORTAL_PENDING).unlink()
     return notice
 
@@ -244,7 +245,7 @@ def portal_change(workspace, args, restore=False):
         if restore:
             previous = workspace.load(PORTAL_PREVIOUS)
             if not previous or previous["repo"] != str(workspace.repo) or previous["after"] != args.revision:
-                raise Problem("Portal 当前版本没有可安全恢复的上一份")
+                raise Problem("No Portal version can be safely restored for this revision")
             after = previous["before"]
             configured_portal(after)
         else:
@@ -254,15 +255,15 @@ def portal_change(workspace, args, restore=False):
             if preset is not None:
                 if preset["missing"]:
                     raise Problem(
-                        f"{'、'.join(preset['missing'])} 未安装或未声明 {args.interface}，不能选择{preset['label']}")
+                        f"{', '.join(preset['missing'])} is not installed or does not provide {args.interface}; cannot choose {preset['label']}")
                 sequence = preset["sequence"]
             else:
                 if args.backend not in providers[args.interface]:
-                    raise Problem(f"{args.backend} 未安装或未声明 {args.interface}")
+                    raise Problem(f"{args.backend} is not installed or does not provide {args.interface}")
                 sequence = args.backend + ";"
             after = set_key(before, "preferred", PREFIX + args.interface, sequence)
         if after == before:
-            raise Problem("Portal 路由没有变化")
+            raise Problem("Portal routing did not change")
         workspace.save(PORTAL_PENDING, {
             "repo": str(workspace.repo), "before": before, "after": after,
         })
@@ -272,12 +273,12 @@ def portal_change(workspace, args, restore=False):
             try:
                 settle_portal(workspace)
             except (OSError, ValueError, Problem) as recovery:
-                raise Problem(f"{error}；回退记录：{workspace.state / PORTAL_PENDING}；{recovery}") from error
+                raise Problem(f"{error}; recovery record: {workspace.state / PORTAL_PENDING}; {recovery}") from error
             raise
         notice = settle_portal(workspace)
         if notice:
             raise Problem(notice)
-        return {"pending": True, "message": "配置已保存，待 Portal 前端下次启动，应用交互待验证"}
+        return {"pending": True, "message": "Saved; the Portal frontend picks it up on its next start. Verify it in the app."}
 
 
 def mime_keys(mime):
@@ -395,16 +396,16 @@ def mime_status(workspace):
 
 def mime_change(workspace, args):
     if args.app not in mime_apps(workspace)[args.mime]:
-        raise Problem("该程序未安装或未声明支持此文件类型")
+        raise Problem("This application is not installed or does not declare this file type")
     keys = mime_keys(args.mime)
     with workspace.locked():
         target = mime_file(workspace)
         before = read(target, missing=True)
         if f"{target.name}:{revision(before)}" != args.revision:
-            raise Problem("默认应用文件有新的修改，请刷新")
+            raise Problem("The default-applications file has new changes; refresh")
         currents = {key: mime_default(key) for key in keys}
         if all(current == args.app for current in currents.values()):
-            return {"message": "此程序已经是默认应用"}
+            return {"message": "This application is already the default"}
         after = before or ""
         for key in keys:
             existing = ini(after).get("Default Applications", key, fallback="")
@@ -415,11 +416,11 @@ def mime_change(workspace, args):
         try:
             for key in keys:
                 if mime_default(key) != args.app:
-                    raise Problem(f"另一个 MIME 配置覆盖了 {key} 的选择")
+                    raise Problem(f"Another MIME configuration overrides the choice for {key}")
         except (OSError, ValueError, Problem):
             write_if(target, after, before)
             raise
-        return {"message": f"当前默认应用已验证为 {args.app}"}
+        return {"message": f"Default application verified as {args.app}"}
 
 
 def mime_explicit_defaults(workspace):
@@ -458,10 +459,10 @@ def mime_defaults_plan(workspace):
             continue
         candidate = entries.get(app)
         if candidate is None:
-            skipped.append({"mime": mime, "app": app, "reason": "候选未安装"})
+            skipped.append({"mime": mime, "app": app, "reason": "candidate not installed"})
             continue
         if mime not in candidate["types"]:
-            skipped.append({"mime": mime, "app": app, "reason": f"{app} 未声明 {mime}"})
+            skipped.append({"mime": mime, "app": app, "reason": f"{app} does not declare {mime}"})
             continue
         after = set_key(after, "Default Applications", mime, app + ";")
         changes.append({"mime": mime, "app": app})
@@ -480,7 +481,7 @@ def mime_defaults(workspace, apply=False):
             try:
                 for change in changes:
                     if mime_default(change["mime"]) != change["app"]:
-                        raise Problem(f"另一个 MIME 配置覆盖了 {change['mime']} 的默认应用")
+                        raise Problem(f"Another MIME configuration overrides the default for {change['mime']}")
             except (OSError, ValueError, Problem):
                 write_if(target, after, before)
                 raise
@@ -490,33 +491,33 @@ def mime_defaults(workspace, apply=False):
 
 def describe_mime_defaults(result):
     if result["changes"]:
-        verb = "已补齐" if result["applied"] else "将补齐"
-        lines = [f"MIME 默认应用：{verb} " + "；".join(f"{item['mime']}={item['app']}"
+        verb = "applied" if result["applied"] else "to add"
+        lines = [f"MIME defaults: {verb} " + "; ".join(f"{item['mime']}={item['app']}"
                                                     for item in result["changes"])]
     else:
-        lines = ["MIME 默认应用：无需变更"]
+        lines = ["MIME defaults: nothing to add"]
     if result["kept"]:
-        lines.append("已有用户选择，保留：" + "、".join(item["mime"] for item in result["kept"]))
+        lines.append("User choices kept: " + ", ".join(item["mime"] for item in result["kept"]))
     for item in result["skipped"]:
-        lines.append(f"跳过 {item['mime']}：{item['reason']}")
+        lines.append(f"Skipped {item['mime']}: {item['reason']}")
     return "\n".join(lines)
 
 
 def maintenance(workspace):
     binding = workspace.binding()
     target = "\n".join(filter(None, (
-        f"写入目标：{binding['repo']}",
-        f"来源：{binding['source']}",
-        f"安装记录：{binding['record']}" if binding["source"].startswith("安装记录") else None,
+        f"Target: {binding['repo']}",
+        f"Source: {binding['source']}",
+        f"Install record: {binding['record']}" if binding["source"].startswith("install record") else None,
         binding["error"],
     )))
-    workspace_check = dict(name="工作区", state="ok" if binding["valid"] else "error", code=0, text=target)
+    workspace_check = dict(name="Workspace", state="ok" if binding["valid"] else "error", code=0, text=target)
     if not binding["valid"]:
         return {"checks": [workspace_check]}
     checks = [
-        ("同步检查", ("tools/check-sync.sh",)),
-        ("软件包", ("tool/mycfg-pkgs", "check")),
-        ("迁移", ("tool/mycfg-migrate", "list")),
+        ("Sync check", ("tools/check-sync.sh",)),
+        ("Packages", ("tool/mycfg-pkgs", "check")),
+        ("Migrations", ("tool/mycfg-migrate", "list")),
     ]
     workspace.paths(DISPLAY)
     result = [workspace_check]
@@ -525,24 +526,24 @@ def maintenance(workspace):
             proc = run(str(workspace.repo / script), *args, check=False)
             code, out, error = proc.returncode, proc.stdout.strip(), proc.stderr.strip()
             state = "ok" if code == 0 and not error else "error"
-            if label == "迁移" and not error:
+            if label == "Migrations" and not error:
                 if code == 3 and not out:
-                    state, out = "ok", "没有待迁移项"
+                    state, out = "ok", "No pending migrations"
                 elif code == 0 and out:
                     state = "attention"
             if code == 1 and not error:
-                if (label == "同步检查" and re.search(r"^一致 \d+ / 有差异 \d+ / 实机缺失 \d+$", out, re.M)
-                        or label == "软件包" and re.search(r"^包：缺 [1-9]\d*，", out, re.M)):
+                if (label == "Sync check" and re.search(r"^一致 \d+ / 有差异 \d+ / 实机缺失 \d+$", out, re.M)
+                        or label == "Packages" and re.search(r"^包：缺 [1-9]\d*，", out, re.M)):
                     state = "attention"
-            if label == "同步检查":
+            if label == "Sync check":
                 out = "\n".join(line for line in out.splitlines() if not line.startswith("same "))
             text = "\n".join(filter(None, (out, error)))
             if state == "error" and not text:
-                text = f"{script} 退出 {code}"
+                text = f"{script} exited {code}"
             result.append(dict(name=label, state=state, code=code, text=text))
         except Problem as error:
             result.append(dict(name=label, state="error", text=str(error)))
-    for name in (DISPLAY, PORTAL):
+    for name in (DISPLAY, PORTAL, LAYOUT):
         try:
             _, _, live, source = paired(workspace, name)
             if live != source:
