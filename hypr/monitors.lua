@@ -1,5 +1,5 @@
--- Native Hyprland 0.57 Lua display profile manager (replaces kanshi on Hyprland)
--- Profiles match My_config/kanshi/config:
+-- Native Hyprland 0.57 Lua display profile manager (kanshi retired in Phase 3)
+-- eDP-1 uses scale 1.25; every profile and scale below is the single source of truth.
 --   mobile:             eDP-1 @ 0x0 (VRR)
 --   docked-dp1:         DP-1 @ 0x0, eDP-1 disabled (default when DP-1 connected)
 --   docked-dp1-dual:    DP-1 @ 0x0, eDP-1 @ 2560x0 (VRR)
@@ -153,7 +153,7 @@ local function reconcile(force, exclude_name)
         return
     end
     local topology, count = detect_topology(exclude_name)
-    if exclude_name == nil and count == 0 then
+    if count == 0 then
         return
     end
     if not force and topology == last_topology and current_profile ~= nil then
@@ -175,7 +175,7 @@ local function schedule_reconcile(delay_ms, fallback_exclude_name)
         if pending_timer == timer_handle then
             pending_timer = nil
         end
-        reconcile(false, nil)
+        reconcile(false, fallback_exclude_name)
     end, {
         timeout = delay_ms,
         type = "oneshot",

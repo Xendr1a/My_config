@@ -244,3 +244,169 @@ if git -C "$ROOT" cat-file -e 82e07dce9348202fcfc14d5096fb5a2993f7f4d9:local/lib
 else
   fail 'git 历史缺少 82e07dc 退役模块快照，无法验证退役迁移哈希'
 fi
+
+# Phase 3: 清理退役的 Niri/kanshi 配置、Portal 路由、systemd wants 链接与截图脚本
+retire_migration=20261217230000-retire-niri-kanshi.sh
+retire_repo="$tmp/retire-repo"
+mkdir -p "$retire_repo/migrations"
+cp -- "$ROOT/migrations/$retire_migration" "$retire_repo/migrations/"
+
+seed_retired_home() {
+  local home="$1"
+  mkdir -p "$home/.config/niri" "$home/.config/kanshi" "$home/.config/xdg-desktop-portal" \
+           "$home/.config/systemd/user/kanshi.service.d" \
+           "$home/.config/systemd/user/niri-screenshare.service.d" \
+           "$home/.config/systemd/user/graphical-session.target.wants" \
+           "$home/.local/bin"
+  cp -- "$ROOT/archive/niri-kanshi/niri/config.kdl" "$home/.config/niri/config.kdl"
+  cp -- "$ROOT/archive/niri-kanshi/niri/mycfg-layout.kdl" "$home/.config/niri/mycfg-layout.kdl"
+  cp -- "$ROOT/archive/niri-kanshi/niri/noctalia.kdl" "$home/.config/niri/noctalia.kdl"
+  cp -- "$ROOT/archive/niri-kanshi/kanshi/config" "$home/.config/kanshi/config"
+  cp -- "$ROOT/archive/niri-kanshi/xdg-desktop-portal/niri-portals.conf" "$home/.config/xdg-desktop-portal/niri-portals.conf"
+  printf '[preferred]\norg.freedesktop.impl.portal.ScreenCast=niri\n' > "$home/.config/xdg-desktop-portal/portals.conf"
+  cp -- "$ROOT/archive/niri-kanshi/systemd/user/kanshi.service" "$home/.config/systemd/user/kanshi.service"
+  cp -- "$ROOT/archive/niri-kanshi/systemd/user/kanshi.service.d/10-not-hyprland.conf" "$home/.config/systemd/user/kanshi.service.d/10-not-hyprland.conf"
+  cp -- "$ROOT/archive/niri-kanshi/systemd/user/niri-screenshare.service.d/10-mycfg-no-portal-config.conf" "$home/.config/systemd/user/niri-screenshare.service.d/10-mycfg-no-portal-config.conf"
+  cp -- "$ROOT/archive/niri-kanshi/local/bin/screenshot-annotate" "$home/.local/bin/screenshot-annotate"
+  ln -s -- "$home/.config/systemd/user/kanshi.service" "$home/.config/systemd/user/graphical-session.target.wants/kanshi.service"
+}
+
+# 1. 前置保护：MANIFEST.tsv 仍列退役条目时拒绝执行，不删除文件也不写 marker
+retire_home="$tmp/retire-preflight-home"
+seed_retired_home "$retire_home"
+printf 'niri/config.kdl\t~/.config/niri/config.kdl\tuser\tfixture\n' > "$retire_repo/MANIFEST.tsv"
+retire_state="$tmp/retire-preflight-state"
+status=0
+HOME="$retire_home" MYCONFIG_REPO="$retire_repo" MYCONFIG_STATE_DIR="$retire_state" \
+  "$ROOT/tool/mycfg-migrate" run --apply > "$tmp/retire-preflight.log" 2>&1 || status=$?
+assert_eq 1 "$status" 'MANIFEST 仍列退役条目时迁移 exit 1'
+grep -Fq 'niri/config.kdl' "$tmp/retire-preflight.log" || fail '前置保护提示仍列出的退役条目'
+[[ ! -e "$retire_state/$retire_migration" && -f "$retire_home/.config/niri/config.kdl" ]] ||
+  fail '前置保护失败不写 marker 且不删除文件'
+pass '前置保护拦截时保留文件且不写 marker'
+
+printf 'kanshi/config\t~/.config/kanshi/config\tuser\tfixture\n' > "$retire_repo/MANIFEST.tsv"
+rm -- "$retire_home/.config/niri/config.kdl"
+status=0
+HOME="$retire_home" MYCONFIG_REPO="$retire_repo" MYCONFIG_STATE_DIR="$retire_state" \
+  "$ROOT/tool/mycfg-migrate" run --apply > "$tmp/retire-preflight-other.log" 2>&1 || status=$?
+assert_eq 1 "$status" 'MANIFEST 仍列其他退役条目时同样拒绝执行'
+grep -Fq 'kanshi/config' "$tmp/retire-preflight-other.log" || fail '前置保护提示其他退役条目'
+pass '前置保护检查全部退役条目'
+
+printf 'hypr/hyprland.lua\t~/.config/hypr/hyprland.lua\tuser\tfixture\n' > "$retire_repo/MANIFEST.tsv"
+
+run_retire() {
+  local home="$1" state_dir="$2" action="$3"
+  HOME="$home" MYCONFIG_REPO="$retire_repo" MYCONFIG_STATE_DIR="$state_dir" \
+    "$ROOT/tool/mycfg-migrate" "$action" --apply
+}
+
+retire_stub_dir="$tmp/retire-stubs"
+mkdir -p "$retire_stub_dir"
+for cmd in sudo pacman yay systemctl noctalia; do
+  cat > "$retire_stub_dir/$cmd" <<'STUB'
+#!/usr/bin/env bash
+printf '%s %s\n' "${0##*/}" "$*" >> "$RETIRE_STUB_LOG"
+exit 99
+STUB
+  chmod +x "$retire_stub_dir/$cmd"
+done
+export RETIRE_STUB_LOG="$tmp/retire-stub.log"
+
+# 2. 全部内容匹配：按哈希删除普通文件、清理 wants 链接与空目录，只打印手动命令
+retire_home="$tmp/retire-match-home"
+seed_retired_home "$retire_home"
+printf 'keep\n' > "$retire_home/.config/xdg-desktop-portal/hyprland-portals.conf"
+retire_state="$tmp/retire-match-state"
+PATH="$retire_stub_dir:$PATH" run_retire "$retire_home" "$retire_state" run > "$tmp/retire-match.log" ||
+  fail '全部匹配时迁移成功'
+for path in \
+  "$retire_home/.config/niri/config.kdl" \
+  "$retire_home/.config/niri/mycfg-layout.kdl" \
+  "$retire_home/.config/niri/noctalia.kdl" \
+  "$retire_home/.config/kanshi/config" \
+  "$retire_home/.config/xdg-desktop-portal/niri-portals.conf" \
+  "$retire_home/.config/xdg-desktop-portal/portals.conf" \
+  "$retire_home/.config/systemd/user/kanshi.service" \
+  "$retire_home/.config/systemd/user/kanshi.service.d/10-not-hyprland.conf" \
+  "$retire_home/.config/systemd/user/niri-screenshare.service.d/10-mycfg-no-portal-config.conf" \
+  "$retire_home/.local/bin/screenshot-annotate" \
+  "$retire_home/.config/systemd/user/graphical-session.target.wants/kanshi.service"; do
+  [[ ! -e "$path" && ! -L "$path" ]] || fail '已删除退役文件或 wants 链接' "$path"
+done
+pass '哈希匹配的普通文件与目标精确匹配的 wants 链接均被删除'
+for dir in \
+  "$retire_home/.config/niri" \
+  "$retire_home/.config/kanshi" \
+  "$retire_home/.config/systemd/user/kanshi.service.d" \
+  "$retire_home/.config/systemd/user/niri-screenshare.service.d"; do
+  [[ ! -d "$dir" ]] || fail '已清理空的退役目录' "$dir"
+done
+pass '空的退役目录被清理'
+assert_eq keep "$(cat "$retire_home/.config/xdg-desktop-portal/hyprland-portals.conf")" '保留活跃 Hyprland Portal 路由'
+[[ -f "$retire_state/$retire_migration" ]] || fail '迁移完成写入 marker'
+pass '迁移完成写入 marker'
+[[ ! -e "$RETIRE_STUB_LOG" ]] || fail '迁移不调用 sudo/pacman/yay/systemctl/noctalia' "$(cat "$RETIRE_STUB_LOG")"
+pass 'PATH 桩证明迁移不执行外部命令'
+for text in \
+  'systemctl --user daemon-reload' \
+  'tool/mycfg-post --apply' \
+  'rm -f ~/.config/niri/noctalia.kdl && rmdir ~/.config/niri' \
+  'yay -Rns niri-screenshare' \
+  'sudo pacman -Rns niri kanshi xwayland-satellite swaybg xdg-desktop-portal-wlr xdg-desktop-portal-gnome satty' \
+  '/home/srk/Projects/niri' \
+  'pacman -Rns $(pacman -Qdtq)'; do
+  grep -Fq -- "$text" "$tmp/retire-match.log" || fail '打印后续手动命令' "$text"
+done
+pass '迁移只打印 systemctl、mycfg-post、Noctalia 清理与按顺序卸载命令'
+
+# 3. 安全路径：用户修改、符号链接、漂移的 Noctalia 主题与不匹配 wants 链接均保留
+retire_home="$tmp/retire-safe-home"
+seed_retired_home "$retire_home"
+printf '// user edited\n' > "$retire_home/.config/niri/config.kdl"
+printf 'drifted runtime theme\n' > "$retire_home/.config/niri/noctalia.kdl"
+printf '// user kanshi config\n' > "$retire_home/.config/kanshi/config"
+rm -- "$retire_home/.local/bin/screenshot-annotate"
+ln -s -- "$ROOT/archive/niri-kanshi/local/bin/screenshot-annotate" "$retire_home/.local/bin/screenshot-annotate"
+rm -- "$retire_home/.config/systemd/user/graphical-session.target.wants/kanshi.service"
+ln -s -- /tmp/other-kanshi.service "$retire_home/.config/systemd/user/graphical-session.target.wants/kanshi.service"
+out=$(HOME="$retire_home" MYCONFIG_REPO="$retire_repo" PATH="$retire_stub_dir:$PATH" \
+  bash -euo pipefail "$retire_repo/migrations/$retire_migration") || fail '安全路径迁移成功'
+assert_eq '// user edited' "$(cat "$retire_home/.config/niri/config.kdl")" '保留用户修改的 niri 配置'
+assert_eq 'drifted runtime theme' "$(cat "$retire_home/.config/niri/noctalia.kdl")" '保留漂移的 Noctalia niri 主题'
+assert_eq '// user kanshi config' "$(cat "$retire_home/.config/kanshi/config")" '保留用户修改的 kanshi 配置'
+[[ -L "$retire_home/.local/bin/screenshot-annotate" ]] || fail '即使内容一致也保留截图脚本符号链接'
+pass '即使内容一致也保留截图脚本符号链接'
+[[ -L "$retire_home/.config/systemd/user/graphical-session.target.wants/kanshi.service" &&
+   "$(readlink -- "$retire_home/.config/systemd/user/graphical-session.target.wants/kanshi.service")" == /tmp/other-kanshi.service ]] ||
+  fail '保留目标不匹配的 wants 符号链接'
+pass '保留目标不匹配的 wants 符号链接'
+[[ ! -e "$retire_home/.config/niri/mycfg-layout.kdl" ]] || fail '同目录中匹配的退役文件仍删除'
+[[ ! -e "$retire_home/.config/xdg-desktop-portal/portals.conf" ]] || fail '同目录中匹配的 portals.conf 仍删除'
+[[ ! -e "$retire_home/.config/systemd/user/kanshi.service" ]] || fail '同目录中匹配的 kanshi.service 仍删除'
+pass '安全路径下仍按哈希删除匹配的普通文件'
+[[ -d "$retire_home/.config/niri" && -d "$retire_home/.config/kanshi" ]] || fail '非空退役目录保留'
+[[ ! -d "$retire_home/.config/systemd/user/kanshi.service.d" &&
+   ! -d "$retire_home/.config/systemd/user/niri-screenshare.service.d" ]] || fail '空 drop-in 目录清理'
+pass '只清理空目录，保留仍有文件的目录'
+[[ "$out" == *保留不动* ]] || fail '输出保留不动提示' "$out"
+grep -Fq '内容不匹配，保留不动' <<< "$out" || fail '修改过的文件打印内容不匹配提示' "$out"
+grep -Fq '不是普通文件或为符号链接，保留不动' <<< "$out" || fail '符号链接打印保留提示' "$out"
+grep -Fq '内容与仓库种子不一致，保留不动' <<< "$out" || fail '输出漂移主题提示' "$out"
+grep -Fq '先运行 tool/mycfg-post --apply' <<< "$out" || fail '漂移主题提示先移除 Noctalia niri 模板' "$out"
+grep -Fq 'rm -f ~/.config/niri/noctalia.kdl && rmdir ~/.config/niri' <<< "$out" ||
+  fail '漂移主题打印人工清理提示' "$out"
+pass '漂移主题与修改文件打印保留和人工处理提示'
+[[ ! -e "$RETIRE_STUB_LOG" ]] || fail '安全路径也不执行外部命令' "$(cat "$RETIRE_STUB_LOG")"
+
+# 4. 幂等性：文件已不存在时直接执行与经 runner 执行均成功
+out=$(HOME="$retire_home" MYCONFIG_REPO="$retire_repo" bash -euo pipefail \
+  "$retire_repo/migrations/$retire_migration") || fail '退役文件不存在时直接重复执行幂等成功'
+[[ "$out" == *已不存在* ]] || fail '幂等执行打印已不存在说明' "$out"
+pass '文件已不存在时直接执行迁移幂等成功'
+retire_state="$tmp/retire-idempotent-state"
+PATH="$retire_stub_dir:$PATH" run_retire "$retire_home" "$retire_state" run >/dev/null ||
+  fail '无退役文件时 runner 幂等执行成功'
+[[ -f "$retire_state/$retire_migration" ]] || fail '幂等执行写入 marker'
+pass '无退役文件时 runner 幂等执行成功并写 marker'

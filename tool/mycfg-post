@@ -61,9 +61,9 @@ if [[ "$tmux_blocked" -eq 0 ]]; then
   done
 fi
 
-# Noctalia 的 settings.toml 优先于 config.toml。升级只通过 IPC 改入口和旧防休眠
-# 快捷项，逐项备份、校验并保留其他顶栏部件、顺序、布局和快捷方式；没有 IPC 时
-# 绝不覆盖整份运行态，只打印后续步骤。
+# Noctalia 的 settings.toml 优先于 config.toml。升级只通过 IPC 改入口、旧防休眠
+# 快捷项并从主题模板列表移除 niri，逐项备份、校验并保留其他顶栏部件、顺序、
+# 布局、模板和快捷方式；没有 IPC 时绝不覆盖整份运行态，只打印后续步骤。
 entry_tool="$REPO/tool/mycfg-noctalia-entry"
 entry_state="${XDG_STATE_HOME:-$HOME/.local/state}/my_config/noctalia-entry"
 entry_backup_hint() {
@@ -80,11 +80,11 @@ noctalia_failed=0
 if [[ "$noctalia_ipc" -eq 0 ]]; then
   echo
   if command -v noctalia >/dev/null 2>&1; then
-    echo 'Noctalia IPC 未运行：登录图形会话后执行下面的命令，定向合并桌面管理入口和防休眠快捷项。'
+    echo 'Noctalia IPC 未运行：登录图形会话后执行下面的命令，定向合并桌面管理入口、防休眠快捷项并移除 niri 主题模板。'
   else
-    echo '未找到 Noctalia：安装并启动后执行下面的命令，定向合并桌面管理入口和防休眠快捷项。'
+    echo '未找到 Noctalia：安装并启动后执行下面的命令，定向合并桌面管理入口、防休眠快捷项并移除 niri 主题模板。'
   fi
-  echo '不改写整份运行态；现有顶栏部件、顺序、布局和快捷方式保持不变。'
+  echo '不改写整份运行态；现有顶栏部件、顺序、布局、模板和快捷方式保持不变。'
   entry_backup_hint
 elif [[ "$apply" -eq 1 ]]; then
   if mkdir -p -- "$entry_state" && backup_dir=$(mktemp -d -- "$entry_state/entry.XXXXXX"); then
@@ -106,7 +106,7 @@ elif [[ "$apply" -eq 1 ]]; then
   fi
 else
   echo
-  echo 'Noctalia 入口预览：本次不改运行态；安装后运行 tool/mycfg-post --apply 才会经 IPC 定向合并并先写入备份。'
+  echo 'Noctalia 入口预览：本次不改运行态；安装后运行 tool/mycfg-post --apply 才会经 IPC 定向合并入口、快捷项和主题模板并先写入备份。'
 fi
 
 recent_files_key=(org.gnome.desktop.privacy remember-recent-files)
@@ -123,10 +123,8 @@ fi
 if [[ "$steps" -eq 0 ]]; then echo '无后续步骤'; fi
 if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" || "${XDG_CURRENT_DESKTOP:-}" == *Hyprland* ]]; then
   echo 'hyprctl reload'
-elif [[ -n "${NIRI_SOCKET:-}" || "${XDG_CURRENT_DESKTOP:-}" == *niri* ]]; then
-  echo 'niri msg action load-config-file'
 else
-  echo 'hyprctl reload  # 若在 Niri 会话则用：niri msg action load-config-file'
+  echo 'hyprctl reload  # 若在图形会话外运行，登录 Hyprland 后再执行'
 fi
 echo '重新登录后 environment.d/ 才生效'
 echo 'root 条目仍需按 install.sh 打印的 sudo 命令自己跑'

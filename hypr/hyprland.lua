@@ -1,4 +1,4 @@
--- Hyprland 0.57+ Lua main configuration (Phase 1 coexisting with Niri)
+-- Hyprland 0.57+ Lua main configuration (Phase 3: Niri/kanshi retired)
 -- Modular layout: monitors.lua / rules.lua / binds.lua + Noctalia-generated noctalia.lua
 
 local config_dir = (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")) .. "/hypr"
@@ -6,11 +6,7 @@ if not package.path:find(config_dir, 1, true) then
     package.path = config_dir .. "/?.lua;" .. package.path
 end
 
--- Environment
-hl.env("TERMINAL", "kitty")
-hl.env("XCURSOR_THEME", "capitaine-cursors")
-hl.env("XCURSOR_SIZE", "24")
-hl.env("HYPRCURSOR_SIZE", "24")
+-- Environment variables come from ~/.config/environment.d/ (single source of truth under uwsm).
 
 -- Core appearance, layout, input & XWayland
 hl.config({
@@ -124,7 +120,7 @@ hl.device({
     sensitivity = 0.6,
 })
 
--- Snappy animations close to Niri spring feel
+-- Snappy ease-out animations
 hl.curve("easeOutQuint", {
     type = "bezier",
     points = { { 0.23, 1.0 }, { 0.32, 1.0 } },

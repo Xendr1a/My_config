@@ -3,7 +3,6 @@ from contextlib import contextmanager
 import difflib
 import fcntl
 import hashlib
-import json
 import os
 from pathlib import Path
 import stat
@@ -199,33 +198,6 @@ class Workspace:
             fcntl.flock(stream, fcntl.LOCK_EX)
             yield
 
-    def load(self, name):
-        path = self.state / name
-        try:
-            text = read(path, missing=True, limit=8 * 1024 * 1024)
-            if text is None:
-                return None
-            record = json.loads(text)
-            if not isinstance(record, dict):
-                raise ValueError("expected a JSON object")
-            return record
-        except (OSError, ValueError, Problem) as error:
-            raise Problem(f"Cannot read recovery record {path}: {error}") from error
-
-    def save(self, name, data):
-        # The workspace lock covers private transaction records. Keep atomically
-        # replacing them even when snapshots are larger than a configuration file.
-        fd, staged = tempfile.mkstemp(prefix=".record-", dir=self.state)
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as stream:
-                json.dump(data, stream, ensure_ascii=False)
-                stream.write("\n")
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(staged, self.state / name)
-        finally:
-            Path(staged).unlink(missing_ok=True)
-
 
 def paired(workspace, name, expected=None):
     live, source = workspace.paths(name)
@@ -241,25 +213,3 @@ def paired(workspace, name, expected=None):
 def diff(current, repo, name):
     return "".join(difflib.unified_diff(repo.splitlines(keepends=True), current.splitlines(keepends=True),
                                         fromfile=f"My_config/{name}", tofile=f"live/{name}"))
-
-
-def save_pair(live, source, original, candidate):
-    write_if(live, original, candidate)
-    source_written = False
-    try:
-        if read(live) != candidate:
-            raise Problem(f"{live} changed during sync")
-        write_if(source, original, candidate)
-        source_written = True
-        if read(live) != candidate or read(source) != candidate:
-            raise Problem("Live config or My_config changed during sync")
-    except (OSError, UnicodeError, Problem) as error:
-        conflicts = []
-        for path in (source, live) if source_written else (live,):
-            try:
-                write_if(path, candidate, original)
-            except (OSError, UnicodeError, Problem) as rollback:
-                conflicts.append(str(rollback))
-        if conflicts:
-            raise Problem(f"{error}; rollback kept concurrent changes: {'; '.join(conflicts)}") from error
-        raise

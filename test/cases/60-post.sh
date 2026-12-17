@@ -55,8 +55,9 @@ hypr_out=$(HOME="$tmp/home" HYPRLAND_INSTANCE_SIGNATURE=fake "$ROOT/tool/mycfg-p
 grep -q '^hyprctl reload$' <<< "$hypr_out" || fail 'Hyprland 会话收尾提示 hyprctl reload' "$hypr_out"
 pass 'Hyprland 会话收尾提示 hyprctl reload'
 niri_out=$(HOME="$tmp/home" NIRI_SOCKET="$tmp/run/niri.sock" "$ROOT/tool/mycfg-post")
-grep -q '^niri msg action load-config-file$' <<< "$niri_out" || fail 'Niri 会话收尾提示 niri reload' "$niri_out"
-pass 'Niri 会话收尾提示 niri reload'
+grep -q 'hyprctl reload' <<< "$niri_out" || fail 'NIRI_SOCKET 不再触发 niri 提示，回退 Hyprland reload' "$niri_out"
+! grep -q 'niri msg action load-config-file' <<< "$niri_out" || fail '收尾不再提示 niri 命令' "$niri_out"
+pass 'Niri 会话残留环境不再触发退役的 niri 提示'
 if grep -q '^gsettings set ' <<< "$out"; then fail '关闭后不再列出 GTK 设置步骤' "$out"; fi
 pass '关闭后不再列出 GTK 设置步骤'
 
@@ -80,8 +81,8 @@ conflict_home="$tmp/conflict-home"
 mkdir -p "$conflict_home/.config/tmux" "$conflict_home/.local/bin"
 cp -- "$ROOT/tmux/.tmux.conf" "$ROOT/tmux/.tmux.conf.local" "$conflict_home/.config/tmux/"
 printf 'custom-config\n' > "$conflict_home/.tmux.conf.local"
-: > "$conflict_home/.local/bin/screenshot-annotate"
-chmod 644 "$conflict_home/.local/bin/screenshot-annotate"
+: > "$conflict_home/.local/bin/ctfrun"
+chmod 644 "$conflict_home/.local/bin/ctfrun"
 HOME="$conflict_home" "$ROOT/tool/mycfg-post" > "$tmp/plan" 2> "$tmp/conflict" || fail 'tmux 冲突时仍可打印安装计划'
 grep -q '请先备份并移走' "$tmp/conflict" || fail '安装计划给出处理冲突的说明'
 pass 'tmux 冲突时仍可打印安装计划'
@@ -92,7 +93,7 @@ assert_eq 1 "$status" '已有 tmux 配置文件时返回部分完成'
 assert_eq custom-config "$(cat "$conflict_home/.tmux.conf.local")" '原有 tmux 配置文件内容不变'
 [[ ! -L "$conflict_home/.tmux.conf" ]] || fail '有冲突时两个入口均未更改'
 pass '有冲突时两个入口均未更改'
-assert_eq 755 "$(stat -c %a "$conflict_home/.local/bin/screenshot-annotate")" 'tmux 冲突时仍修复脚本权限'
+assert_eq 755 "$(stat -c %a "$conflict_home/.local/bin/ctfrun")" 'tmux 冲突时仍修复脚本权限'
 
 mv -- "$conflict_home/.tmux.conf.local" "$conflict_home/custom-config"
 ln -s -- custom-config "$conflict_home/.tmux.conf.local"
