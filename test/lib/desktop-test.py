@@ -499,13 +499,11 @@ def main(tmp):
 
     # Hyprland-native display tests
     monitors_path = tmp / "monitors.json"
-    edp_on = {"name": "eDP-1", "width": 2240, "height": 1400, "refreshRate": 60.002,
-              "scale": 1.25, "x": 0, "y": 0, "vrr": True, "disabled": False}
+    edp_on = {"name": "eDP-1", "width": 2560, "height": 1600, "refreshRate": 240.0,
+              "scale": 1.5, "x": 0, "y": 0, "vrr": False, "disabled": False}
     edp_off = edp_on | {"disabled": True}
-    dp1_on = {"name": "DP-1", "width": 2560, "height": 1440, "refreshRate": 200.0,
-              "scale": 1.0, "x": 0, "y": 0, "vrr": False, "disabled": False}
-    dp2_on = {"name": "DP-2", "width": 2560, "height": 1440, "refreshRate": 200.0,
-              "scale": 1.0, "x": 0, "y": 0, "vrr": False, "disabled": False}
+    hdmi_on = {"name": "HDMI-A-1", "width": 1920, "height": 1080, "refreshRate": 240.0,
+               "scale": 1.0, "x": 0, "y": 0, "vrr": False, "disabled": False}
 
     monitors_path.write_text(json.dumps([edp_on]))
     (tmp / "activeworkspace.json").write_text(json.dumps({
@@ -515,43 +513,43 @@ def main(tmp):
     assert initial["active"] == "mobile" and initial["active_label"] == "Built-in eDP-1"
     assert [item["name"] for item in initial["usable"]] == ["mobile"]
     assert initial["layout"] == "scrolling" and initial["workspace"]["id"] == 1
-    assert initial["outputs"][0]["vrr"] is True and initial["outputs"][0]["disabled"] is False
+    assert initial["outputs"][0]["vrr"] is False and initial["outputs"][0]["disabled"] is False
     cycle_mobile = cli("display-cycle")
     assert cycle_mobile["active"] == "mobile" and cycle_mobile["changed"] is False
-    assert "not usable" in cli("display-switch", "docked-dp1", ok=False)["error"]
+    assert "not usable" in cli("display-switch", "docked-hdmi", ok=False)["error"]
     assert "Unknown display profile" in cli("display-switch", "nonexistent", ok=False)["error"]
     passed("mobile 拓扑检测、工作区布局读取、单档位 cycle 与非法档位拦截")
 
-    monitors_path.write_text(json.dumps([dp1_on, edp_off]))
+    monitors_path.write_text(json.dumps([hdmi_on, edp_off]))
     (tmp / "commands").write_text("")
-    dp1_status = cli("display-status")
-    assert dp1_status["active"] == "docked-dp1"
-    assert [item["name"] for item in dp1_status["usable"]] == ["docked-dp1", "docked-dp1-dual"]
+    hdmi_status = cli("display-status")
+    assert hdmi_status["active"] == "docked-hdmi"
+    assert [item["name"] for item in hdmi_status["usable"]] == ["docked-hdmi", "docked-hdmi-dual"]
     cycled = cli("display-cycle")
-    assert (cycled["previous"], cycled["active"], cycled["changed"]) == ("docked-dp1", "docked-dp1-dual", True)
+    assert (cycled["previous"], cycled["active"], cycled["changed"]) == ("docked-hdmi", "docked-hdmi-dual", True)
     assert any('eval require("monitors").cycle()' in line for line in (tmp / "commands").read_text().splitlines())
     edp_after = next(item for item in cli("display-status")["outputs"] if item["name"] == "eDP-1")
-    assert edp_after["disabled"] is False and edp_after["x"] == 2560
-    switched = cli("display-switch", "docked-dp1")
-    assert (switched["previous"], switched["active"], switched["changed"]) == ("docked-dp1-dual", "docked-dp1", True)
-    assert any('eval require("monitors").apply("docked-dp1")' in line
+    assert edp_after["disabled"] is False and edp_after["x"] == 1920
+    switched = cli("display-switch", "docked-hdmi")
+    assert (switched["previous"], switched["active"], switched["changed"]) == ("docked-hdmi-dual", "docked-hdmi", True)
+    assert any('eval require("monitors").apply("docked-hdmi")' in line
                for line in (tmp / "commands").read_text().splitlines())
-    passed("DP-1 拓扑在 docked-dp1 与 docked-dp1-dual 间通过 hyprctl eval 切换")
+    passed("HDMI-A-1 拓扑在 docked-hdmi 与 docked-hdmi-dual 间通过 hyprctl eval 切换")
 
-    monitors_path.write_text(json.dumps([dp2_on, edp_on | {"x": 2560}]))
-    assert cli("display-status")["active"] == "docked-dp2"
-    assert cli("display-switch", "docked-dp2-external")["active"] == "docked-dp2-external"
-    assert cli("display-cycle")["active"] == "docked-dp2"
-    assert "not usable" in cli("display-switch", "docked-dp1", ok=False)["error"]
-    passed("DP-2 拓扑在 docked-dp2 与 docked-dp2-external 间切换并拒绝跨拓扑档位")
+    monitors_path.write_text(json.dumps([hdmi_on, edp_on | {"x": 1920}]))
+    assert cli("display-status")["active"] == "docked-hdmi-dual"
+    assert cli("display-switch", "docked-hdmi")["active"] == "docked-hdmi"
+    assert cli("display-cycle")["active"] == "docked-hdmi-dual"
+    assert "not usable" in cli("display-switch", "mobile", ok=False)["error"]
+    passed("HDMI-A-1 + eDP-1 拓扑在双屏与单外屏间切换并拒绝跨拓扑档位")
 
     (tmp / "activeworkspace-failure").touch()
     degraded = cli("display-status")
-    assert degraded["active"] == "docked-dp2" and degraded["layout"] is None and degraded["workspace"] is None
+    assert degraded["active"] == "docked-hdmi-dual" and degraded["layout"] is None and degraded["workspace"] is None
     (tmp / "activeworkspace-failure").unlink()
 
-    monitors_path.write_text(json.dumps([{"name": "HDMI-A-1", "width": 1920, "height": 1080,
-                                          "refreshRate": 60.0, "scale": 1.0, "x": 0, "y": 0,
+    monitors_path.write_text(json.dumps([{"name": "DP-1", "width": 2560, "height": 1440,
+                                          "refreshRate": 200.0, "scale": 1.0, "x": 0, "y": 0,
                                           "vrr": False, "disabled": False}]))
     unknown = cli("display-status")
     assert unknown["active"] is None and unknown["usable"] == []

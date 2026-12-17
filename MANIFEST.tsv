@@ -8,6 +8,8 @@ xdg-desktop-portal/hyprland-portals.conf	~/.config/xdg-desktop-portal/hyprland-p
 niri/config.kdl	~/.config/niri/config.kdl	user	niri 主配置：启动焦点、键位、启动项
 niri/noctalia.kdl	~/.config/niri/noctalia.kdl	user	Noctalia 生成的 niri 焦点框/边框配色，缺失时初始化	state
 niri/mycfg-layout.kdl	~/.config/niri/mycfg-layout.kdl	user	默认窗口布局（新窗口模式、列对齐与宽度），由桌面管理面板维护
+niri/outputs.kdl	~/.config/niri/outputs.kdl	user	输出布局：由 Noctalia niri-displays 面板生成	state
+niri/displays-policy.json	~/.config/niri/displays-policy.json	user	niri-displays 面板的策略（插外接屏时关内屏）	state
 xdg-desktop-portal/niri-portals.conf	~/.config/xdg-desktop-portal/niri-portals.conf	user	niri Portal：文件选择 Luciole、访问授权和通知 GTK，截图 wlr，屏幕共享优先 niri
 autostart/com.pylogmon.Manggo.desktop	~/.config/autostart/com.pylogmon.Manggo.desktop	user	Manggo 登录自启（应用管理，保留已有设置）	state
 autostart/com.google.Gemini.desktop	~/.config/autostart/com.google.Gemini.desktop	user	Gemini Desktop 登录静默自启（应用管理，保留已有设置）	state

@@ -20,27 +20,17 @@ def apply_hypr_profile(monitors, profile):
     by_name = {item["name"]: item for item in monitors}
     if profile == "mobile":
         if "eDP-1" in by_name:
-            by_name["eDP-1"].update(disabled=False, x=0, y=0, scale=1.25, vrr=True)
-    elif profile == "docked-dp1":
-        if "DP-1" in by_name:
-            by_name["DP-1"].update(disabled=False, x=0, y=0, scale=1.0, vrr=False)
+            by_name["eDP-1"].update(disabled=False, x=0, y=0, scale=1.5, vrr=False)
+    elif profile == "docked-hdmi":
+        if "HDMI-A-1" in by_name:
+            by_name["HDMI-A-1"].update(disabled=False, x=0, y=0, scale=1.0, vrr=False)
         if "eDP-1" in by_name:
             by_name["eDP-1"].update(disabled=True)
-    elif profile == "docked-dp1-dual":
-        if "DP-1" in by_name:
-            by_name["DP-1"].update(disabled=False, x=0, y=0, scale=1.0, vrr=False)
+    elif profile == "docked-hdmi-dual":
+        if "HDMI-A-1" in by_name:
+            by_name["HDMI-A-1"].update(disabled=False, x=0, y=0, scale=1.0, vrr=False)
         if "eDP-1" in by_name:
-            by_name["eDP-1"].update(disabled=False, x=2560, y=0, scale=1.25, vrr=True)
-    elif profile == "docked-dp2":
-        if "DP-2" in by_name:
-            by_name["DP-2"].update(disabled=False, x=0, y=0, scale=1.0, vrr=False)
-        if "eDP-1" in by_name:
-            by_name["eDP-1"].update(disabled=False, x=2560, y=0, scale=1.25, vrr=True)
-    elif profile == "docked-dp2-external":
-        if "DP-2" in by_name:
-            by_name["DP-2"].update(disabled=False, x=0, y=0, scale=1.0, vrr=False)
-        if "eDP-1" in by_name:
-            by_name["eDP-1"].update(disabled=True)
+            by_name["eDP-1"].update(disabled=False, x=1920, y=0, scale=1.5, vrr=False)
     else:
         sys.exit(f"unknown profile {profile}")
 
@@ -51,10 +41,8 @@ def detect_hypr_profile(monitors):
     def enabled(key):
         return key in by_name and not by_name[key].get("disabled", False)
 
-    if "DP-1" in by_name:
-        return "docked-dp1-dual" if enabled("eDP-1") else "docked-dp1"
-    if "DP-2" in by_name:
-        return "docked-dp2" if enabled("eDP-1") else "docked-dp2-external"
+    if "HDMI-A-1" in by_name:
+        return "docked-hdmi-dual" if enabled("eDP-1") else "docked-hdmi"
     return "mobile"
 
 
@@ -79,10 +67,8 @@ if name == "hyprctl":
         monitors = json.loads(state.read_text())
         if expr == 'require("monitors").cycle()':
             by_name = {item["name"]: item for item in monitors}
-            if "DP-1" in by_name:
-                candidates = ("docked-dp1", "docked-dp1-dual")
-            elif "DP-2" in by_name:
-                candidates = ("docked-dp2", "docked-dp2-external")
+            if "HDMI-A-1" in by_name:
+                candidates = ("docked-hdmi", "docked-hdmi-dual")
             else:
                 candidates = ("mobile",)
             current = detect_hypr_profile(monitors)
