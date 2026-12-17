@@ -1,4 +1,4 @@
 #!/bin/sh
-# Use the X11 display provided by the graphical session.
+# Use the native XWayland DISPLAY provided by the Hyprland/uwsm session.
 export _JAVA_AWT_WM_NONREPARENTING=1
 exec /usr/bin/java -Dprism.order=sw -jar /usr/share/java/hmcl-bin/hmcl-bin.jar "$@"

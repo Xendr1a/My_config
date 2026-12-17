@@ -281,6 +281,7 @@ screen_time_enabled = true
     transparency_mode = "glass"
 
     [shell.screenshot]
+    annotate = false
     directory = "/home/srk/Pictures/Screenshots"
     remember_last_region = true
     show_cursor = true
@@ -296,7 +297,7 @@ source = "custom"
 wallpaper_scheme = "faithful"
 
     [theme.templates]
-    builtin_ids = [ "alacritty", "btop", "gtk3", "gtk4", "hyprland", "kcolorscheme", "kitty", "luciole", "niri", "qt" ]
+    builtin_ids = [ "alacritty", "btop", "gtk3", "gtk4", "hyprland", "kcolorscheme", "kitty", "luciole", "qt" ]
     community_ids = [ "yazi" ]
 
 [wallpaper]

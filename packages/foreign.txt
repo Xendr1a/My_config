@@ -18,7 +18,6 @@ linuxqq-wayland-fix
 manggo
 motrix-bin
 neofetch
-niri-screenshare
 ocs-desktop-bin
 pam-gnupg
 pass-secret-service

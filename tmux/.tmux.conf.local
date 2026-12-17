@@ -418,7 +418,7 @@ set -g aggressive-resize on
 # 开启 extended-keys，配合 Kitty 显式发送的 CSI u 识别 Ctrl+1~9 / Ctrl+Tab 等组合键
 set -s extended-keys on
 
-# 无前缀高频快捷键（保留 C-x 处理低频操作，避开 Niri / Kitty / Nvim 已用按键）
+# 无前缀高频快捷键（保留 C-x 处理低频操作，避开 Kitty / Nvim 等已用按键）
 bind -n C-1 select-window -t :=1
 bind -n C-2 select-window -t :=2
 bind -n C-3 select-window -t :=3

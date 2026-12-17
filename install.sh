@@ -132,8 +132,8 @@ if [ "$greetd_changed" -eq 1 ]; then
   echo "/etc/greetd/config.toml 下次 greetd 起来时读（下次开机即可）。"
   echo
   echo "千万别在图形会话里跑 systemctl restart greetd。greeter 会去抢 vt=1，"
-  echo "把当前 niri 会话挤成 inactive：桌面消失但进程还在，再登录会被 niri-session 的"
-  echo "\"A niri session is already running.\" 挡在门外。"
+  echo "把当前 Hyprland/uwsm 会话挤成 inactive：桌面消失但进程还在，"
+  echo "重新登录会被已有会话挡住或直接失败。"
   echo "真要立刻生效：登出到登录界面之后再重启，或者干脆等下次开机。"
   echo
   echo "万一已经踩了：loginctl list-sessions  找到自己那个 seat0 会话号，"

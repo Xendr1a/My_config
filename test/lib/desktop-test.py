@@ -17,12 +17,13 @@ def passed(description):
 
 
 def desktop_entry(tmp, env):
-    start, shortcuts = "bar.default.start", "control_center.shortcuts"
+    start, shortcuts, templates = "bar.default.start", "control_center.shortcuts", "theme.templates.builtin_ids"
     launcher = "desktop"
     old_types = ["wifi", "bluetooth", "mycfg/desktop:caffeine", "nightlight", "notification", "power_profile"]
     initial = {
         start: '[ "sysmon", "ram", "media" ]',
         shortcuts: "[" + ", ".join('{type = "' + key + '"}' for key in old_types) + "]",
+        templates: "[ 'alacritty', 'hyprland', 'kitty', 'niri', 'qt' ]",
         "bar.default.center": '["workspaces"]', "bar.default.end": '["clock", "tray"]',
         "bar.external.start": '["network"]', "wallpaper.path": '"fixture.png"',
         "desktop_widgets.widget_order": '["widget-1"]', "plugins.enabled": '["mine/keep", "mycfg/desktop"]',
@@ -42,15 +43,20 @@ def desktop_entry(tmp, env):
     command("apply")
     updated = read_values()
     before = backup.read_bytes()
-    assert set(json.loads(before)) == {start, shortcuts} and backup.stat().st_mode & 0o777 == 0o600
+    saved = json.loads(before)
+    assert set(saved) == {start, shortcuts, templates} and backup.stat().st_mode & 0o777 == 0o600
     assert tomllib.loads("v = " + updated[start])["v"] == [launcher, "sysmon", "ram", "media"]
     assert [item["type"] for item in tomllib.loads("v = " + updated[shortcuts])["v"]] == [
         "wifi", "bluetooth", "caffeine", "nightlight", "notification", "power_profile",
     ]
-    assert all(updated[key] == initial[key] for key in initial.keys() - {start, shortcuts})
+    expected_templates = ["alacritty", "hyprland", "kitty", "qt"]
+    assert tomllib.loads("v = " + updated[templates])["v"] == expected_templates
+    assert tomllib.loads("v = " + saved[templates][0])["v"] == ["alacritty", "hyprland", "kitty", "niri", "qt"]
+    assert tomllib.loads("v = " + saved[templates][1])["v"] == expected_templates
+    assert all(updated[key] == initial[key] for key in initial.keys() - {start, shortcuts, templates})
     command("apply")
     assert read_values() == updated and backup.read_bytes() == before
-    passed("部署专用顶栏入口可重复执行，迁移旧防休眠项，保留其他设置")
+    passed("部署专用顶栏入口并裁剪 niri 模板可重复执行，迁移旧防休眠项，保留其他设置")
 
     other_change = {"wallpaper.path": '"new.png"'}
     conflict = updated | {start: '["sysmon", "clock"]'} | other_change
@@ -65,17 +71,25 @@ def desktop_entry(tmp, env):
     blocked.write_text(shortcuts)
     command("apply", tmp / "failed-entry.json", expected=1)
     assert read_values() == initial | other_change
+    blocked.write_text(templates)
+    command("apply", tmp / "failed-templates.json", expected=1)
+    assert read_values() == initial | other_change
     blocked.unlink()
-    passed("回退只恢复变更项，保留其他改动，目标冲突或第二项失败时不覆盖")
+    invalid_templates = initial | other_change | {templates: '"not-a-list"'}
+    state.write_text(json.dumps(invalid_templates))
+    command("apply", tmp / "failed-format.json", expected=1)
+    assert read_values() == invalid_templates
+    passed("回退只恢复变更项，保留其他改动，目标冲突、后项失败或格式异常时不覆盖并回滚")
 
 
 def noctalia_post(tmp, home, env):
-    start, shortcuts = "bar.default.start", "control_center.shortcuts"
+    start, shortcuts, templates = "bar.default.start", "control_center.shortcuts", "theme.templates.builtin_ids"
     runtime = tmp / "noctalia-runtime.json"
     entry_state = home / ".local/state/my_config/noctalia-entry"
     legacy = {
         start: '[ "sysmon", "ram", "media", "mycfg/desktop:launcher" ]',
         shortcuts: '[{type = "wifi"}, {type = "mycfg/desktop:caffeine"}]',
+        templates: "[ 'alacritty', 'hyprland', 'kitty', 'niri', 'qt' ]",
         "idle.behavior.lock-and-suspend.enabled": "true",
         "wallpaper.path": '"gui-choice.png"',
         "plugins.enabled": '["mycfg/desktop"]',
@@ -93,12 +107,13 @@ def noctalia_post(tmp, home, env):
     merged = json.loads(runtime.read_text())
     assert tomllib.loads("v = " + merged[start])["v"] == ["desktop", "sysmon", "ram", "media"]
     assert [item["type"] for item in tomllib.loads("v = " + merged[shortcuts])["v"]] == ["wifi", "caffeine"]
+    assert tomllib.loads("v = " + merged[templates])["v"] == ["alacritty", "hyprland", "kitty", "qt"]
     assert merged["idle.behavior.lock-and-suspend.enabled"] == "true"
     assert merged["wallpaper.path"] == legacy["wallpaper.path"] and merged["plugins.enabled"] == legacy["plugins.enabled"]
     backups = sorted(entry_state.glob("entry.*/entry.json"))
     assert len(backups) == 1 and backups[0].stat().st_mode & 0o777 == 0o600
-    assert set(json.loads(backups[0].read_text())) == {start, shortcuts}
-    passed("收尾按 IPC 定向合并升级入口，只备份变更项并保留其他运行态选择")
+    assert set(json.loads(backups[0].read_text())) == {start, shortcuts, templates}
+    passed("收尾按 IPC 定向合并升级入口、快捷项与主题模板，只备份变更项并保留其他运行态选择")
 
     run_post(0)
     assert json.loads(runtime.read_text()) == merged
@@ -410,11 +425,19 @@ def main(tmp):
         ".config/hypr/binds.lua",
         ".config/hypr/noctalia.lua",
         ".config/xdg-desktop-portal/hyprland-portals.conf",
-        ".config/systemd/user/kanshi.service.d/10-not-hyprland.conf",
-        ".config/niri/config.kdl",
-        ".config/kanshi/config",
     ):
         assert (home / rel).is_file(), f"missing installed {rel}"
+    for rel in (
+        ".config/systemd/user/kanshi.service",
+        ".config/systemd/user/kanshi.service.d/10-not-hyprland.conf",
+        ".config/systemd/user/niri-screenshare.service.d/10-mycfg-no-portal-config.conf",
+        ".config/niri/config.kdl",
+        ".config/kanshi/config",
+        ".config/xdg-desktop-portal/niri-portals.conf",
+        ".local/bin/screenshot-annotate",
+    ):
+        retired_path = home / rel
+        assert not retired_path.exists() and not retired_path.is_symlink(), f"retired path installed: {rel}"
     destination = home / ".local/share/noctalia/plugins/mycfg-desktop"
     assert (destination / "plugin.toml").read_bytes() == (root / "noctalia/plugins/mycfg-desktop/plugin.toml").read_bytes()
     assert all((destination / script).exists() for script in ("panel.luau", "launcher.luau", "shortcut.luau"))
@@ -435,7 +458,10 @@ def main(tmp):
     builtin_templates = shell_state["theme"]["templates"]["builtin_ids"]
     assert shell_state["theme"]["source"] == "custom"
     assert shell_state["theme"]["custom_palette"] == "GitHub-Cobalt"
-    assert {"hyprland", "niri", "kitty"} <= set(builtin_templates) and "foot" not in builtin_templates
+    assert {"hyprland", "kitty"} <= set(builtin_templates)
+    assert "niri" not in builtin_templates and "foot" not in builtin_templates
+    assert "niri" not in repo_state["theme"]["templates"]["builtin_ids"]
+    assert "bak-keybinds-20260907" not in (home / ".config/noctalia/config.toml").read_text()
     assert shell_state["shell"]["screenshot"]["directory"] == "/home/srk/Pictures/Screenshots"
     assert shell_state["bar"]["default"]["start"] == repo_state["bar"]["default"]["start"]
     assert shell_config["bar"]["default"]["start"] == ["desktop", "sysmon", "ram", "media"]
@@ -444,10 +470,6 @@ def main(tmp):
     assert "mycfg/desktop:launcher" not in shell_state["bar"]["default"]["start"]
     assert shell_state["idle"]["behavior"]["lock-and-suspend"]["enabled"] is False
     assert shell_config["idle"]["behavior"]["lock-and-suspend"]["enabled"] is False
-    dropin = home / ".config/systemd/user/niri-screenshare.service.d/10-mycfg-no-portal-config.conf"
-    assert dropin.read_bytes() == b"[Service]\nEnvironment=NIRI_SCREENSHARE_NO_PORTAL_CONFIG=1\n"
-    kanshi_dropin = home / ".config/systemd/user/kanshi.service.d/10-not-hyprland.conf"
-    assert "ConditionEnvironment=!HYPRLAND_INSTANCE_SIGNATURE" in kanshi_dropin.read_text()
     migration = root / "migrations/20261129120000-prune-noctalia-caffeine.sh"
     migrate = ["bash", "-euo", "pipefail", migration]
     migration_env = env | {"MYCONFIG_REPO": str(root)}
@@ -499,11 +521,13 @@ def main(tmp):
 
     # Hyprland-native display tests
     monitors_path = tmp / "monitors.json"
-    edp_on = {"name": "eDP-1", "width": 2560, "height": 1600, "refreshRate": 240.0,
-              "scale": 1.5, "x": 0, "y": 0, "vrr": False, "disabled": False}
+    edp_on = {"name": "eDP-1", "width": 2240, "height": 1400, "refreshRate": 60.002,
+              "scale": 1.25, "x": 0, "y": 0, "vrr": True, "disabled": False}
     edp_off = edp_on | {"disabled": True}
-    hdmi_on = {"name": "HDMI-A-1", "width": 1920, "height": 1080, "refreshRate": 240.0,
-               "scale": 1.0, "x": 0, "y": 0, "vrr": False, "disabled": False}
+    dp1_on = {"name": "DP-1", "width": 2560, "height": 1440, "refreshRate": 200.0,
+              "scale": 1.0, "x": 0, "y": 0, "vrr": False, "disabled": False}
+    dp2_on = {"name": "DP-2", "width": 2560, "height": 1440, "refreshRate": 200.0,
+              "scale": 1.0, "x": 0, "y": 0, "vrr": False, "disabled": False}
 
     monitors_path.write_text(json.dumps([edp_on]))
     (tmp / "activeworkspace.json").write_text(json.dumps({
@@ -513,43 +537,43 @@ def main(tmp):
     assert initial["active"] == "mobile" and initial["active_label"] == "Built-in eDP-1"
     assert [item["name"] for item in initial["usable"]] == ["mobile"]
     assert initial["layout"] == "scrolling" and initial["workspace"]["id"] == 1
-    assert initial["outputs"][0]["vrr"] is False and initial["outputs"][0]["disabled"] is False
+    assert initial["outputs"][0]["vrr"] is True and initial["outputs"][0]["disabled"] is False
     cycle_mobile = cli("display-cycle")
     assert cycle_mobile["active"] == "mobile" and cycle_mobile["changed"] is False
-    assert "not usable" in cli("display-switch", "docked-hdmi", ok=False)["error"]
+    assert "not usable" in cli("display-switch", "docked-dp1", ok=False)["error"]
     assert "Unknown display profile" in cli("display-switch", "nonexistent", ok=False)["error"]
     passed("mobile 拓扑检测、工作区布局读取、单档位 cycle 与非法档位拦截")
 
-    monitors_path.write_text(json.dumps([hdmi_on, edp_off]))
+    monitors_path.write_text(json.dumps([dp1_on, edp_off]))
     (tmp / "commands").write_text("")
-    hdmi_status = cli("display-status")
-    assert hdmi_status["active"] == "docked-hdmi"
-    assert [item["name"] for item in hdmi_status["usable"]] == ["docked-hdmi", "docked-hdmi-dual"]
+    dp1_status = cli("display-status")
+    assert dp1_status["active"] == "docked-dp1"
+    assert [item["name"] for item in dp1_status["usable"]] == ["docked-dp1", "docked-dp1-dual"]
     cycled = cli("display-cycle")
-    assert (cycled["previous"], cycled["active"], cycled["changed"]) == ("docked-hdmi", "docked-hdmi-dual", True)
+    assert (cycled["previous"], cycled["active"], cycled["changed"]) == ("docked-dp1", "docked-dp1-dual", True)
     assert any('eval require("monitors").cycle()' in line for line in (tmp / "commands").read_text().splitlines())
     edp_after = next(item for item in cli("display-status")["outputs"] if item["name"] == "eDP-1")
-    assert edp_after["disabled"] is False and edp_after["x"] == 1920
-    switched = cli("display-switch", "docked-hdmi")
-    assert (switched["previous"], switched["active"], switched["changed"]) == ("docked-hdmi-dual", "docked-hdmi", True)
-    assert any('eval require("monitors").apply("docked-hdmi")' in line
+    assert edp_after["disabled"] is False and edp_after["x"] == 2560
+    switched = cli("display-switch", "docked-dp1")
+    assert (switched["previous"], switched["active"], switched["changed"]) == ("docked-dp1-dual", "docked-dp1", True)
+    assert any('eval require("monitors").apply("docked-dp1")' in line
                for line in (tmp / "commands").read_text().splitlines())
-    passed("HDMI-A-1 拓扑在 docked-hdmi 与 docked-hdmi-dual 间通过 hyprctl eval 切换")
+    passed("DP-1 拓扑在 docked-dp1 与 docked-dp1-dual 间通过 hyprctl eval 切换")
 
-    monitors_path.write_text(json.dumps([hdmi_on, edp_on | {"x": 1920}]))
-    assert cli("display-status")["active"] == "docked-hdmi-dual"
-    assert cli("display-switch", "docked-hdmi")["active"] == "docked-hdmi"
-    assert cli("display-cycle")["active"] == "docked-hdmi-dual"
-    assert "not usable" in cli("display-switch", "mobile", ok=False)["error"]
-    passed("HDMI-A-1 + eDP-1 拓扑在双屏与单外屏间切换并拒绝跨拓扑档位")
+    monitors_path.write_text(json.dumps([dp2_on, edp_on | {"x": 2560}]))
+    assert cli("display-status")["active"] == "docked-dp2"
+    assert cli("display-switch", "docked-dp2-external")["active"] == "docked-dp2-external"
+    assert cli("display-cycle")["active"] == "docked-dp2"
+    assert "not usable" in cli("display-switch", "docked-dp1", ok=False)["error"]
+    passed("DP-2 拓扑在 docked-dp2 与 docked-dp2-external 间切换并拒绝跨拓扑档位")
 
     (tmp / "activeworkspace-failure").touch()
     degraded = cli("display-status")
-    assert degraded["active"] == "docked-hdmi-dual" and degraded["layout"] is None and degraded["workspace"] is None
+    assert degraded["active"] == "docked-dp2" and degraded["layout"] is None and degraded["workspace"] is None
     (tmp / "activeworkspace-failure").unlink()
 
-    monitors_path.write_text(json.dumps([{"name": "DP-1", "width": 2560, "height": 1440,
-                                          "refreshRate": 200.0, "scale": 1.0, "x": 0, "y": 0,
+    monitors_path.write_text(json.dumps([{"name": "HDMI-A-1", "width": 1920, "height": 1080,
+                                          "refreshRate": 60.0, "scale": 1.0, "x": 0, "y": 0,
                                           "vrr": False, "disabled": False}]))
     unknown = cli("display-status")
     assert unknown["active"] is None and unknown["usable"] == []

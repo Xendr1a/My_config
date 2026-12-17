@@ -97,8 +97,8 @@ function M.setup(monitors, rules)
     hl.bind("ALT + Tab", hl.dsp.exec_cmd("noctalia msg window-switcher hold"), { description = "Window Switcher (Alt+Tab)" })
     hl.bind("ALT + SHIFT + Tab", hl.dsp.exec_cmd("noctalia msg window-switcher hold reverse"), { description = "Window Switcher Reverse" })
 
-    -- Screenshots (Noctalia 5.8 built-in freeze + annotate)
-    hl.bind(mod .. " + SHIFT + S", hl.dsp.exec_cmd("noctalia msg screenshot-annotate"), { description = "Screenshot & Annotate (Noctalia)" })
+    -- Screenshots (Noctalia 5.8 built-in region capture; annotation is optional afterward)
+    hl.bind(mod .. " + SHIFT + S", hl.dsp.exec_cmd("noctalia msg screenshot-region"), { description = "Screenshot Region (Noctalia)" })
     hl.bind("Print", hl.dsp.exec_cmd("noctalia msg screenshot-region"), { description = "Screenshot Region" })
     hl.bind("CTRL + Print", hl.dsp.exec_cmd("noctalia msg screenshot-fullscreen"), { description = "Screenshot Screen" })
     hl.bind("ALT + Print", hl.dsp.exec_cmd("noctalia msg screenshot-window"), { description = "Screenshot Window" })
@@ -200,6 +200,9 @@ function M.setup(monitors, rules)
     hl.bind(mod .. " + CTRL + Page_Up", hl.dsp.window.move({ workspace = "r-1" }))
     hl.bind(mod .. " + CTRL + U", hl.dsp.window.move({ workspace = "r-1" }))
     hl.bind(mod .. " + CTRL + I", hl.dsp.window.move({ workspace = "r+1" }))
+    -- Move focused window to the previous/next workspace and follow it (Hyprland 0.57 movetoworkspace; follow defaults true)
+    hl.bind(mod .. " + ALT + U", hl.dsp.window.move({ workspace = "r-1", follow = true }), { description = "Move Window to Previous Workspace" })
+    hl.bind(mod .. " + ALT + I", hl.dsp.window.move({ workspace = "r+1", follow = true }), { description = "Move Window to Next Workspace" })
 
     -- Floating- and layout-aware horizontal window focus (for wheel / side-wheel switching)
     local function focus_window_left()
@@ -276,19 +279,9 @@ function M.setup(monitors, rules)
     hl.bind(mod .. " + SHIFT + minus", hl.dsp.window.resize({ x = 0, y = -40, relative = true }), { repeating = true })
     hl.bind(mod .. " + SHIFT + equal", hl.dsp.window.resize({ x = 0, y = 40, relative = true }), { repeating = true })
 
-    -- Floating & tiled/floating focus controls + default-open-floating toggle
+    -- Floating + default-open-floating toggle
     hl.bind(mod .. " + X", hl.dsp.window.float({ action = "toggle" }), { description = "Toggle Floating" })
     hl.bind(mod .. " + SHIFT + X", function()
-        local win = hl.get_active_window()
-        if not win then
-            return
-        end
-        hl.dispatch(hl.dsp.window.cycle_next({
-            floating = not win.floating,
-            tiled = win.floating,
-        }))
-    end, { description = "Switch Focus Between Tiled and Floating" })
-    hl.bind(mod .. " + ALT + X", function()
         if rules and rules.toggle_default_float then
             rules.toggle_default_float()
         end
@@ -353,8 +346,8 @@ function M.setup(monitors, rules)
         ),
     })
 
-    -- NEW: Hot-switch active workspace layout (scrolling -> dwindle -> master -> monocle)
-    hl.bind(mod .. " + SHIFT + space", cycle_workspace_layout, { description = "Cycle Active Workspace Layout" })
+    -- Hot-switch active workspace layout (scrolling -> dwindle -> master -> monocle)
+    hl.bind(mod .. " + ALT + X", cycle_workspace_layout, { description = "Cycle Active Workspace Layout" })
 
     -- NEW: Global Scratchpad (Special Workspace)
     hl.bind(mod .. " + grave", hl.dsp.workspace.toggle_special("scratch"), { description = "Toggle Scratchpad" })

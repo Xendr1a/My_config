@@ -73,7 +73,6 @@ jadx
 jdk21-openjdk
 jq
 jre17-openjdk
-kanshi
 kdenlive
 kitty
 layer-shell-qt
@@ -96,7 +95,6 @@ nano
 neovim
 network-manager-applet
 networkmanager
-niri
 nmap
 noctalia
 noctalia-greeter
@@ -149,7 +147,6 @@ rizin
 rsync
 rtkit
 rustup
-satty
 sdcc
 seccomp-tools
 sl
@@ -161,7 +158,6 @@ steam
 strace
 stress-ng
 sudo
-swaybg
 swtpm
 system-config-printer
 tcpdump
@@ -197,14 +193,11 @@ wireshark-qt
 wl-clipboard
 wpa_supplicant
 wqy-zenhei
-xdg-desktop-portal-gnome
 xdg-desktop-portal-hyprland
-xdg-desktop-portal-wlr
 xdg-utils
 xf86-video-amdgpu
 xf86-video-ati
 xorg-xwayland
-xwayland-satellite
 yay
 yazi
 zip

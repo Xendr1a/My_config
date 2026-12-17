@@ -1,22 +1,31 @@
--- Native Hyprland 0.57 Lua display profile manager (replaces kanshi on Hyprland)
--- Profiles for this machine's outputs (BOE eDP-1 2560x1600@240, PNP N50pro HDMI-A-1 1920x1080@240),
--- mirroring ~/.config/niri/outputs.kdl + displays-policy (internal off while external connected):
---   mobile:              eDP-1 @ 0x0, scale 1.5
---   docked-hdmi:         HDMI-A-1 @ 0x0, eDP-1 disabled (default when HDMI-A-1 connected)
---   docked-hdmi-dual:    HDMI-A-1 @ 0x0, eDP-1 @ 1920x0, scale 1.5
+-- Native Hyprland 0.57 Lua display profile manager (kanshi retired in Phase 3)
+-- eDP-1 uses scale 1.25; every profile and scale below is the single source of truth.
+--   mobile:             eDP-1 @ 0x0 (VRR)
+--   docked-dp1:         DP-1 @ 0x0, eDP-1 disabled (default when DP-1 connected)
+--   docked-dp1-dual:    DP-1 @ 0x0, eDP-1 @ 2560x0 (VRR)
+--   docked-dp2:         DP-2 @ 0x0, eDP-1 @ 2560x0 (VRR) (default when DP-2 connected)
+--   docked-dp2-external: DP-2 @ 0x0, eDP-1 disabled
 
 local M = {}
 
 local EDP_BASE = {
     output = "eDP-1",
-    mode = "2560x1600@240.000",
-    scale = 1.5,
+    mode = "2240x1400@60.002",
+    scale = 1.25,
+    vrr = 1,
+}
+
+local DP1_BASE = {
+    output = "DP-1",
+    mode = "2560x1440@200.000",
+    position = "0x0",
+    scale = 1,
     vrr = 0,
 }
 
-local HDMI_BASE = {
-    output = "HDMI-A-1",
-    mode = "1920x1080@240.000",
+local DP2_BASE = {
+    output = "DP-2",
+    mode = "2560x1440@200.000",
     position = "0x0",
     scale = 1,
     vrr = 0,
@@ -30,26 +39,43 @@ local PROFILES = {
             { output = EDP_BASE.output, disabled = false, mode = EDP_BASE.mode, position = "0x0", scale = EDP_BASE.scale, vrr = EDP_BASE.vrr },
         },
     },
-    ["docked-hdmi"] = {
-        label = "External HDMI-A-1 (docked-hdmi)",
-        focus = "HDMI-A-1",
+    ["docked-dp1"] = {
+        label = "External DP-1 (docked-dp1)",
+        focus = "DP-1",
         outputs = {
-            { output = HDMI_BASE.output, disabled = false, mode = HDMI_BASE.mode, position = HDMI_BASE.position, scale = HDMI_BASE.scale, vrr = HDMI_BASE.vrr },
+            { output = DP1_BASE.output, disabled = false, mode = DP1_BASE.mode, position = DP1_BASE.position, scale = DP1_BASE.scale, vrr = DP1_BASE.vrr },
             { output = EDP_BASE.output, disabled = true },
         },
     },
-    ["docked-hdmi-dual"] = {
-        label = "Dual HDMI-A-1 + eDP-1 (docked-hdmi-dual)",
-        focus = "HDMI-A-1",
+    ["docked-dp1-dual"] = {
+        label = "Dual DP-1 + eDP-1 (docked-dp1-dual)",
+        focus = "DP-1",
         outputs = {
-            { output = HDMI_BASE.output, disabled = false, mode = HDMI_BASE.mode, position = HDMI_BASE.position, scale = HDMI_BASE.scale, vrr = HDMI_BASE.vrr },
-            { output = EDP_BASE.output, disabled = false, mode = EDP_BASE.mode, position = "1920x0", scale = EDP_BASE.scale, vrr = EDP_BASE.vrr },
+            { output = DP1_BASE.output, disabled = false, mode = DP1_BASE.mode, position = DP1_BASE.position, scale = DP1_BASE.scale, vrr = DP1_BASE.vrr },
+            { output = EDP_BASE.output, disabled = false, mode = EDP_BASE.mode, position = "2560x0", scale = EDP_BASE.scale, vrr = EDP_BASE.vrr },
+        },
+    },
+    ["docked-dp2"] = {
+        label = "Dual DP-2 + eDP-1 (docked-dp2)",
+        focus = "DP-2",
+        outputs = {
+            { output = DP2_BASE.output, disabled = false, mode = DP2_BASE.mode, position = DP2_BASE.position, scale = DP2_BASE.scale, vrr = DP2_BASE.vrr },
+            { output = EDP_BASE.output, disabled = false, mode = EDP_BASE.mode, position = "2560x0", scale = EDP_BASE.scale, vrr = EDP_BASE.vrr },
+        },
+    },
+    ["docked-dp2-external"] = {
+        label = "External DP-2 (docked-dp2-external)",
+        focus = "DP-2",
+        outputs = {
+            { output = DP2_BASE.output, disabled = false, mode = DP2_BASE.mode, position = DP2_BASE.position, scale = DP2_BASE.scale, vrr = DP2_BASE.vrr },
+            { output = EDP_BASE.output, disabled = true },
         },
     },
 }
 
 local TOPOLOGY_PROFILES = {
-    hdmi = { "docked-hdmi", "docked-hdmi-dual" },
+    dp1 = { "docked-dp1", "docked-dp1-dual" },
+    dp2 = { "docked-dp2", "docked-dp2-external" },
     mobile = { "mobile" },
 }
 
@@ -84,8 +110,10 @@ local function detect_topology(exclude_name)
             end
         end
     end
-    if present["HDMI-A-1"] then
-        return "hdmi", count
+    if present["DP-1"] then
+        return "dp1", count
+    elseif present["DP-2"] then
+        return "dp2", count
     end
     return "mobile", count
 end
@@ -125,7 +153,7 @@ local function reconcile(force, exclude_name)
         return
     end
     local topology, count = detect_topology(exclude_name)
-    if exclude_name == nil and count == 0 then
+    if count == 0 then
         return
     end
     if not force and topology == last_topology and current_profile ~= nil then
@@ -147,7 +175,7 @@ local function schedule_reconcile(delay_ms, fallback_exclude_name)
         if pending_timer == timer_handle then
             pending_timer = nil
         end
-        reconcile(false, nil)
+        reconcile(false, fallback_exclude_name)
     end, {
         timeout = delay_ms,
         type = "oneshot",

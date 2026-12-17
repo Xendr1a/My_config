@@ -1,6 +1,6 @@
 # My_config
 
-这台 ThinkPad T14 Gen4 (AMD) 上 Arch + Hyprland 0.57 (Lua) + Noctalia 的配置留档（Phase 2 阶段保留 Niri / kanshi 共存作双会话回退，Phase 3 退役）。
+这台 ThinkPad T14 Gen4 (AMD) 上 Arch + Hyprland 0.57 (Lua) + Noctalia 的配置留档。Niri / kanshi 已在 Phase 3 退役，历史配置与验收记录见 [`archive/niri-kanshi/`](archive/niri-kanshi/)。
 
 ## 预览
 
@@ -10,7 +10,7 @@
 
 | 路径 | 内容 |
 |---|---|
-| 顶层目录（`hypr/`、`niri/`、`alacritty/`、`noctalia/`…） | 镜像 `~/.config/` 下的同名子目录 |
+| 顶层目录（`hypr/`、`alacritty/`、`noctalia/`…） | 镜像 `~/.config/` 下的同名子目录 |
 | `home/` | 家目录点文件（`.zshrc`、`.gitconfig`、`.gdbinit`…） |
 | `system-files/` | `/etc` 与 `/usr/local` 下手工改过的文件 |
 | `archive/` | 已退役方案，只作历史留档，不要部署 |
@@ -22,11 +22,11 @@
 
 ## 当前环境
 
-- 合成器 **Hyprland 0.57 (Lua)**（默认 `scrolling` 滚动式列布局，可按工作区热切 `scrolling`/`dwindle`/`master`/`monocle`；`niri/` 与 `kanshi/` 在 Phase 2 共存保留）；桌面 Shell **Noctalia v5.8**（`extra/noctalia`，二进制 `noctalia`）
+- 合成器 **Hyprland 0.57 (Lua)**（默认 `scrolling` 滚动式列布局，可按工作区热切 `scrolling`/`dwindle`/`master`/`monocle`；Phase 3 起不再保留 Niri / kanshi 共存）；桌面 Shell **Noctalia v5.8**（`extra/noctalia`，二进制 `noctalia`）
 - 登录器 **greetd + noctalia-greeter**（`/etc/greetd/config.toml`），配合 `uwsm` 管理会话
-- 显示：内屏 `eDP-1` 2240x1400@60.002、缩放 1.25、启用 VRR。外接 HKC G27H2Max 2560x1440@200、缩放 1。Hyprland 下由原生 Lua 模块 [`hypr/monitors.lua`](hypr/monitors.lua) 管理热插拔防抖与档位切换（`kanshi.service` 通过 `systemd/user/kanshi.service.d/10-not-hyprland.conf` 在 Hyprland 会话自动跳过，仅在 Niri 共存会话生效）。
+- 显示：内屏 `eDP-1` 2240x1400@60.002、缩放 1.25、启用 VRR。外接 HKC G27H2Max 2560x1440@200、缩放 1。由原生 Lua 模块 [`hypr/monitors.lua`](hypr/monitors.lua) 唯一管理热插拔防抖与档位切换（kanshi 已退役）。
 - 默认终端 Kitty，使用 CaskaydiaCove Nerd Font Mono 11 pt、Noctalia 配色、85% 背景不透明度和合成器毛玻璃模糊。Shell 使用 zsh + oh-my-zsh（`/usr/share/oh-my-zsh`）+ powerlevel10k。
-- 输入法 fcitx5，当前默认 `pinyin`；Hyprland 使用原生 XWayland（Niri 共存会话仍保留 `xwayland-satellite`）
+- 输入法 fcitx5，当前默认 `pinyin`；Hyprland 使用原生 XWayland
 - 代理统一 `127.0.0.1:7897`（Clash Verge）；防火墙 firewalld（`nftables.service` 未启用）
 
 ## 键位速查
@@ -43,7 +43,7 @@ Hyprland（`Super` 即 `Mod`，定义在 [`hypr/binds.lua`](hypr/binds.lua)）�
 | `Mod+Alt+L` | 锁屏 |
 | `Mod+G` / `Mod+Shift+G` | 切换 Gemini Mini Chat / Gemini Desktop 主窗口 |
 | `Mod+A` / `Mod+S` / `Mod+Shift+A` | Manggo 划词翻译 / 截图翻译 / 输入翻译（自动启动，无需在应用内注册热键） |
-| `Mod+Shift+S` | Noctalia 5.8 内置冻结选区 + 标注截图（存盘到 `~/Pictures/Screenshots`） |
+| `Mod+Shift+S` | Noctalia 5.8 内置区域截图（`screenshot-region`，默认不进标注；需要标注时在截图后通知里打开或手动 `noctalia msg annotate`） |
 | `Print` / `Ctrl+Print` / `Alt+Print` | Noctalia 5.8 内置截图：选区 / 整屏 / 窗口 |
 
 **窗口、多显示器与工作区**
@@ -57,20 +57,21 @@ Hyprland（`Super` 即 `Mod`，定义在 [`hypr/binds.lua`](hypr/binds.lua)）�
 | `Mod+Shift+Ctrl+H/J/K/L` 或 `Mod+Shift+Ctrl+方向键` | 将当前窗口移至左/下/上/右显示器 |
 | `Mod+1..9` / `Mod+Ctrl+1..9` | 切换到工作区 1–9 / 将窗口移至工作区 1–9 |
 | `Mod+U` / `Mod+I` 或 `Mod+Page_Up` / `Mod+Page_Down` | 切换到上/下一个工作区（加 `Ctrl` 将窗口移至上/下一个工作区） |
+| `Mod+Alt+U` / `Mod+Alt+I` | 将当前焦点窗口移至上/下一个工作区并跟随焦点（`movetoworkspace`，`follow = true`） |
 | ``Mod+` `` / ``Mod+Shift+` `` | 显示/隐藏全局便签（`special:scratch`）/ 将窗口移入便签 |
 
 **布局、尺寸、浮动与分组**
 
 | 键 | 作用 |
 |---|---|
-| `Mod+Shift+Space` | 按当前工作区循环切换布局（`scrolling` → `dwindle` → `master` → `monocle`） |
+| `Mod+Alt+X` | 按当前工作区循环切换布局（`scrolling` → `dwindle` → `master` → `monocle`） |
 | `Mod+,` / `Mod+.` | 将窗口并入当前列 / 弹出当前列（`scrolling` 布局） |
 | `Mod+[` / `Mod+]` | 智能并入或弹出左/右相邻列（`scrolling` 布局） |
 | `Mod+R` / `Mod+Shift+R` | 切换下/上一个列宽预设（`scrolling`）；`Mod+R` 在 `dwindle` 切分割、`master` 交换主窗 |
 | `Mod+F` / `Mod+Shift+F` / `Mod+Ctrl+F` | 最大化 / 全屏 / 扩展列宽至可用空间（`scrolling`） |
 | `Mod+C` / `Mod+Ctrl+C` | 居中当前浮窗或 `scrolling` 活动列 / 适配可见列（`scrolling`） |
 | `Mod+-` / `Mod+=`（加 `Shift` 调高度） | 增量缩小/放大宽度（`scrolling` ±10% 列宽，其他布局 ±40px）或高度（±40px），支持长按连发 |
-| `Mod+X` / `Mod+Shift+X` / `Mod+Alt+X` | 切换浮动 / 在平铺与浮动间切焦点 / 热切换新窗口默认浮动（居中）或平铺 |
+| `Mod+X` / `Mod+Shift+X` | 切换浮动 / 热切换新窗口默认浮动（居中）或平铺（含通知） |
 | `Mod+W` | 切换窗口分组（标签页组） |
 | `Mod+Tab` / `Mod+Shift+Tab` | 组内切换下一个 / 上一个标签页 |
 
@@ -96,9 +97,9 @@ Hyprland（`Super` 即 `Mod`，定义在 [`hypr/binds.lua`](hypr/binds.lua)）�
 | `XF86MonBrightnessUp` / `Down` | 亮度升高 / 降低（`noctalia msg brightness-up/down`，不再用 brightnessctl；锁屏可用、连发） |
 | `Ctrl+Alt+Left/Right` 或 `XF86AudioPrev/Next/Play/Pause/Stop` | 媒体上/下一曲及播放/暂停/停止控制（`XF86*` 锁屏可用） |
 
-Hyprland 下截图统一走 Noctalia 5.8 内置（`noctalia msg screenshot-annotate` / `screenshot-region` / `screenshot-fullscreen` / `screenshot-window`，默认存盘到 `~/Pictures/Screenshots`）；Niri 共存会话仍保留 `local/bin/screenshot-annotate` 与 `niri/config.kdl` 原绑定。
+截图统一走 Noctalia 5.8 内置：`Mod+Shift+S` 与 `Print` 调 `noctalia msg screenshot-region` 做区域截图（`[shell.screenshot].annotate = false`，不会自动进入标注；需要标注时在截图后的通知里点标注或手动 `noctalia msg annotate <file>`），`Ctrl+Print` / `Alt+Print` 分别调 `screenshot-fullscreen` / `screenshot-window`，默认存盘到 `~/Pictures/Screenshots`；`screenshot-annotate` 仍可作为显式实时标注命令使用但不再绑定。旧的 `screenshot-annotate` / `satty` / `grim` / `slurp` 链路已随 Niri 退役归档。
 
-Hyprland 的 Portal 路由定义在 [`xdg-desktop-portal/hyprland-portals.conf`](xdg-desktop-portal/hyprland-portals.conf)：文件选择走 `luciole;gtk;`，访问授权与通知走 `gtk;`，截图 / 录屏 / 全局快捷键全部走原生 `hyprland;`。Niri 共存会话的 `niri-portals.conf` 保留至 Phase 3。 [Manggo 安装与故障处理](docs/manggo.md) · [屏幕共享验收与回退](docs/screencast-acceptance.md)
+Hyprland 的 Portal 路由定义在 [`xdg-desktop-portal/hyprland-portals.conf`](xdg-desktop-portal/hyprland-portals.conf)：文件选择走 `luciole;gtk;`，访问授权与通知走 `gtk;`，截图 / 录屏 / 全局快捷键全部走原生 `hyprland;`。旧的 `niri-portals.conf` 与 `niri-screenshare` 生成的通用 `portals.conf` 已退役，由迁移按哈希清理。 [Manggo 安装与故障处理](docs/manggo.md) · [历史屏幕共享验收（Niri，已归档）](archive/niri-kanshi/docs/screencast-acceptance.md)
 
 tmux：前缀 `Ctrl+x`（连按两次透传字面 `Ctrl+x`；另有兼容前缀 `Ctrl+b`）。开启 `extended-keys`，配合 Kitty 以 CSI u 发送组合键实现无前缀高频快捷键：`Ctrl+1~9` 直切窗口、`Ctrl+Tab` / `Ctrl+Shift+Tab` 切换上/下窗口、`Alt+t` 新建窗口、`Alt+w` 关闭当前 pane、`Alt+h/j/k/l` 切换 pane、`Alt+-` / `Alt+\` 上下/左右分屏。默认开鼠标，选中即复制到系统剪贴板。
 
@@ -126,26 +127,26 @@ Orca 内的 `Ctrl+W` 会关闭应用标签页，窗口操作使用上面的 `<le
 - `fuck` 在第一次调用时初始化。Oh My Pi 的 `omp` 补全优先用软件包提供的版本。
 - `git diff` 在交互终端用 Delta 显示行号，终端宽度达到 120 列时左右对照。Git 会查找 `PATH` 和 `~/.local/bin/delta`，找不到时输出原始差异。
 - `Super+E` 用 `luciole` 打开文件管理器窗口，可从侧栏查看、挂载和弹出可移动设备，也支持鼠标拖拽。需要在终端浏览时可以运行 `yazi`，`s` 搜文件名，`Shift+S` 搜文件内容。
-- 应用通过 Portal 请求打开或保存文件时由 Luciole 提供对话框（`FileChooser=luciole;gtk;`，GTK 作为后备）。`environment.d/gtk-portal.conf` 让 GTK3（含 Chrome、Firefox、Electron）与 GTK4 应用都改走 Portal，重新登录后生效。 [niri Portal 路由](docs/manggo.md#niri-portal-路由)
+- 应用通过 Portal 请求打开或保存文件时由 Luciole 提供对话框（`FileChooser=luciole;gtk;`，GTK 作为后备）。`environment.d/gtk-portal.conf` 让 GTK3（含 Chrome、Firefox、Electron）与 GTK4 应用都改走 Portal，重新登录后生效。 [Hyprland Portal 路由](docs/manggo.md#hyprland-portal-路由)
 
 ## 装机
 
 ```shell
-# 1. 装包
-sudo pacman -S niri noctalia kanshi greetd extra/noctalia-greeter xwayland-satellite xorg-xwayland kitty luciole nautilus tmux neovim \
-               zsh fcitx5 fcitx5-chinese-addons fcitx5-qt fcitx5-gtk \
-               swaybg firejail pwndbg qt6ct ttf-cascadia-code-nerd eza fzf bat git-delta xdg-utils
-# 非官方仓库：oh-my-zsh-git（提供 /usr/share/oh-my-zsh）、fuck（= thefuck）
+# 1. 取仓库
+git clone https://github.com/TS2Kk/My_config && cd My_config
+
+# 2. 装包（以 packages/official.txt 与 packages/foreign.txt 为单一来源）
+./tool/mycfg-pkgs install   # 只打印补齐命令，不执行；按提示用 pacman/yay 安装
+# 非官方前置：AUR 的 oh-my-zsh-git（提供 /usr/share/oh-my-zsh）、fuck（= thefuck）等按清单安装
 # powerlevel10k / zsh-autosuggestions / zsh-syntax-highlighting 放在 ~/.oh-my-zsh/custom/（git clone）
 
-# 2. 取仓库并安装
-git clone https://github.com/TS2Kk/My_config && cd My_config
+# 3. 安装配置
 ./install.sh            # 只打印计划
 ./install.sh --apply    # 真正写入（root 条目仍只打印 sudo 命令）
 
-# 3. 收尾
+# 4. 收尾
 ./tool/mycfg-post           # 只打印后续步骤和计划，不改运行态
-./tool/mycfg-post --apply   # 在用户图形会话中执行：修复权限与 tmux 链接、关闭 GTK 最近文件记录；Noctalia IPC 可用时定向合并顶栏入口并先备份。systemctl 命令仍需自己跑
+./tool/mycfg-post --apply   # 在用户图形会话中执行：修复权限与 tmux 链接、关闭 GTK 最近文件记录；Noctalia IPC 可用时定向合并顶栏入口、防休眠快捷项并移除 niri 主题模板，先备份。systemctl 命令仍需自己跑
 ```
 
 `install.sh --apply` 结尾只以计划模式运行收尾，不会自动做 Noctalia IPC 合并；要落地必须在安装后单独运行 `./tool/mycfg-post --apply`。
@@ -156,18 +157,18 @@ git clone https://github.com/TS2Kk/My_config && cd My_config
 
 ```shell
 ./tools/check-sync.sh          # 全量
-./tools/check-sync.sh niri     # 只看匹配项
+./tools/check-sync.sh hypr     # 只看匹配项
 ```
 
 `install.sh --apply` 成功后会在 `${XDG_STATE_HOME:-$HOME/.local/state}/my_config/repo` 写入一行 `repo=本次 checkout 的绝对路径`（同目录临时文件原子替换）。已安装的 `mycfg-desktop` 和 Noctalia 面板据此定位仓库，不再默认假设 `~/Projects/My_config`。换 checkout 后重新运行新路径的 `./install.sh --apply` 即可重绑，维护页的「工作区」显示实际写入目标和来源；记录指向已移走的目录时会明确报错，不会改写到别的检出。`MYCONFIG_REPO` 仍可单次显式覆盖，旧安装没有记录时继续回退到 `~/Projects/My_config`。
 
-安装默认保留 MANIFEST 中标记为 `state` 的已有文件（Noctalia settings、fcitx5 profile，以及 Noctalia 生成的 Hyprland / niri / Alacritty / Kitty 主题），缺失时才初始化。只有明确恢复留档状态时才用 `./install.sh --apply --restore-state`；该选项会覆盖现有状态。
+安装默认保留 MANIFEST 中标记为 `state` 的已有文件（Noctalia settings、fcitx5 profile，以及 Noctalia 生成的 Hyprland / Alacritty / Kitty 主题），缺失时才初始化。只有明确恢复留档状态时才用 `./install.sh --apply --restore-state`；该选项会覆盖现有状态。
 
-`environment.d/` 里的变量要重新登录才对 niri 启动的应用生效。
+`environment.d/` 里的变量要重新登录才对 Hyprland/uwsm 启动的应用生效。
 
 `install.sh` 的计划和 `--apply` 都会处理默认应用：只给 `mimeapps.list` 里还没有的网页协议（`http`/`https`/`text/html`）、目录和 `mailto` 键补默认，已有用户选择和其他 MIME 组不动。网页统一用已记录在 `packages/foreign.txt` 的 Chrome，目录用 Luciole；本机已有的 `userapp-*` Thunderbird 邮件选择保留，空环境用 `org.mozilla.Thunderbird.desktop`。没有 `xdg-mime` 时该步会提示，不影响其余安装。
 
-greetd 的两个文件（`/etc/greetd/config.toml`、`/etc/pam.d/greetd`）装完都不需要重启 greetd：前者在 greetd 下次启动时读，后者每次认证都重读一遍。**不要在图形会话里跑 `systemctl restart greetd`** —— greeter 会去抢 `vt = 1`，把当前 niri 会话挤成 inactive：桌面消失、进程还在，再登录会被 `niri-session` 的 `A niri session is already running.` 挡在门外。真要立刻生效，等登出到登录界面之后再重启。万一已经踩了：`loginctl list-sessions` 找到自己那个 seat0 会话，切到另一块 VT 跑 `loginctl activate <会话号>`；同一块 VT 被 greeter 占着就先 `sudo systemctl stop greetd`。
+greetd 的两个文件（`/etc/greetd/config.toml`、`/etc/pam.d/greetd`）装完都不需要重启 greetd：前者在 greetd 下次启动时读，后者每次认证都重读一遍。**不要在图形会话里跑 `systemctl restart greetd`** —— greeter 会去抢 `vt = 1`，把当前 Hyprland/uwsm 会话挤成 inactive：桌面消失、进程还在，重新登录会被已有会话挡住或直接失败。真要立刻生效，等登出到登录界面之后再重启。万一已经踩了：`loginctl list-sessions` 找到自己那个 seat0 会话，切到另一块 VT 跑 `loginctl activate <会话号>`；同一块 VT 被 greeter 占着就先 `sudo systemctl stop greetd`。
 
 ## 迁移
 
@@ -196,13 +197,13 @@ greetd 的两个文件（`/etc/greetd/config.toml`、`/etc/pam.d/greetd`）装�
 
 已作为依赖安装的包也算已安装。未记录只统计两份清单都没列出的显式安装包。
 
-换机器或重装时，先按说明用包管理器安装 Manggo（2026-11-30 查询 AUR 为 1.3.10-1，以安装时为准，不固定版本），再运行 `tool/mycfg-pkgs install` 并执行它打印的装包命令。最后运行 `./install.sh`，脚本结尾会提示缺包数量。 [Manggo 安装说明](docs/manggo.md)
+换机器或重装时，先按说明用包管理器安装 Manggo（本机当前为 1.4.1-1，以安装时为准，不固定版本），再运行 `tool/mycfg-pkgs install` 并执行它打印的装包命令。最后运行 `./install.sh`，脚本结尾会提示缺包数量。 [Manggo 安装说明](docs/manggo.md)
 
-这台机器的 `eza` 和 `delta` 目前位于 `~/.local/bin`，来自校验过的 Arch 官方包。`mycfg-pkgs check` 通过 pacman 查询软件包，因此这两个用户级安装仍显示为缺包。重装时可按清单安装官方软件包，由 pacman 管理更新。
+这台机器的 `eza` 和 `delta` 位于 `/usr/bin/eza` 与 `/usr/bin/delta`，由官方仓库的 `eza` 和 `git-delta` 提供并由 pacman 管理更新；重装时按 `packages/official.txt` 安装即可。
 
 用户级打包与 AUR 配置：`pacman/makepkg.conf` 关闭默认 `debug` 打包，`yay/config.json` 开启构建后自动清理缓存（`cleanAfter: true`，保留默认 `removemake`），只记录非默认覆盖项以避免本机路径或 yay 版本号漂移。
 
-## 外接显示器（Hyprland 原生 Lua，Niri 共存保留 kanshi）
+## 外接显示器（Hyprland 原生 Lua）
 
 | profile | 触发 | 结果 |
 |---|---|---|
@@ -212,12 +213,12 @@ greetd 的两个文件（`/etc/greetd/config.toml`、`/etc/pam.d/greetd`）装�
 | `docked-dp2-external` | 内屏和 DP-2 已连接（`Mod+P` 切换） | 仅启用 `DP-2`，位置 `0x0` |
 | `mobile` | 仅内屏已连接 | 启用 `eDP-1`，位置 `0x0`，启用 VRR |
 
-Hyprland 会话下，[`hypr/monitors.lua`](hypr/monitors.lua) 监听 `hyprland.start`、`monitor.added`（300ms 防抖）和 `monitor.removed`（1500ms 防抖，防止 DPMS 唤醒时 DisplayPort HPD 瞬断导致输出反复开关）事件自动应用默认档位，按 `Mod+P` 或在 Desktop 面板点击档位按钮（`mycfg-desktop display-switch <profile>` / `display-cycle`）即时切换。`systemd/user/kanshi.service.d/10-not-hyprland.conf` 确保 `kanshi.service` 在 Hyprland 下不启动，仅在 Phase 2 共存的 Niri 会话继续使用 [`kanshi/config`](kanshi/config)。
+[`hypr/monitors.lua`](hypr/monitors.lua) 监听 `hyprland.start`、`monitor.added`（300ms 防抖）和 `monitor.removed`（1500ms 防抖，防止 DPMS 唤醒时 DisplayPort HPD 瞬断导致输出反复开关）事件自动应用默认档位，按 `Mod+P` 或在 Desktop 面板点击档位按钮（`mycfg-desktop display-switch <profile>` / `display-cycle`）即时切换。kanshi 已退役，`hypr/monitors.lua` 是唯一显示档位管理逻辑。
 
 ## Noctalia v5
 
-- 启动：niri `spawn-at-startup "noctalia"`；IPC 一律 `noctalia msg ...`（旧的 `qs -c noctalia-shell ipc call ...` 已失效）
-- niri 启动时也运行 `swaybg` 来显示兜底壁纸，避免等待 Noctalia 加载时看到黑屏。换机器时把 [`niri/config.kdl`](niri/config.kdl) 里的图片路径改为实机路径。
+- 启动：Hyprland `hyprland.start` 自动执行 `noctalia`（见 [`hypr/hyprland.lua`](hypr/hyprland.lua)）；IPC 一律 `noctalia msg ...`（旧的 `qs -c noctalia-shell ipc call ...` 已失效）
+- 壁纸与 overview 背景由 Noctalia 绘制，不再依赖 `swaybg` 或 Niri 启动项。
 - `~/.config/noctalia/config.toml`：声明式配置——backdrop、启动器/剪贴板面板里把 Tab 映射到 Up/Down、空闲时锁屏/熄屏但不自动挂起的长期默认
 - `~/.local/state/noctalia/settings.toml`：运行时状态，**优先级高于 config.toml**。GUI 里改任何设置（换壁纸、调动画、开关组件）都会整份重写它，所以它一直在漂。仓库里的这份是**新装种子**：只在文件缺失时初始化，空闲默认锁屏/熄屏、不自动挂起；已有运行态不会被整份覆盖。改完设置同步进仓库：
 
@@ -225,9 +226,9 @@ Hyprland 会话下，[`hypr/monitors.lua`](hypr/monitors.lua) 监听 `hyprland.s
   cp ~/.local/state/noctalia/settings.toml noctalia/settings.toml
   ```
 
-- 升级已有机器时，先 `./install.sh --apply` 复制清单文件；它结尾只以计划模式运行 `tool/mycfg-post`，不会合并 Noctalia 运行态。之后单独运行 `./tool/mycfg-post --apply`，才会在 Noctalia IPC 可用时调用 `tool/mycfg-noctalia-entry apply`，只定向合并顶栏「桌面管理」入口和退役的防休眠快捷项，先写入备份再逐项校验，其他顶栏部件、顺序、布局和快捷方式不动。没有 IPC 时安装仍成功，并打印登录后要跑的命令；不会写整份旧 state。备份默认在 `${XDG_STATE_HOME:-$HOME/.local/state}/my_config/noctalia-entry/`。
+- 升级已有机器时，先 `./install.sh --apply` 复制清单文件；它结尾只以计划模式运行 `tool/mycfg-post`，不会合并 Noctalia 运行态。之后单独运行 `./tool/mycfg-post --apply`，才会在 Noctalia IPC 可用时调用 `tool/mycfg-noctalia-entry apply`，定向合并顶栏「桌面管理」入口、退役的防休眠快捷项，并从 `theme.templates.builtin_ids` 移除 `niri`，先写入备份再逐项校验，其他顶栏部件、顺序、布局、模板和快捷方式不动。没有 IPC 时安装仍成功，并打印登录后要跑的命令；不会写整份旧 state。备份默认在 `${XDG_STATE_HOME:-$HOME/.local/state}/my_config/noctalia-entry/`。
 
-- overview 背景要 `backdrop.enabled=true`（config 和 state 两处都要）+ niri 里 `match namespace="^noctalia-backdrop"`
+- overview 背景要 `backdrop.enabled=true`（config 和 state 两处都要）；Hyprland 的层规则由 [`hypr/rules.lua`](hypr/rules.lua) 提供。
 - 声明式的值"不生效"时，先 grep state 那份
 - 顶栏左端的 Arch 图标（命名组件 `desktop`，面板内为英文 Desktop）打开独立浮动面板，提供精简的三页视图：Display（Hyprland 实时输出与一键切档）、Integration（只读 Hyprland Portal 状态、主题设置与默认应用）和 Maintenance（工作区与同步/包/迁移检查）。也可运行 `mycfg-desktop open`。控制中心保留 Noctalia 原生防休眠。 [部署与终端命令](docs/desktop-panel.md)
 - 空闲到点却没锁屏/熄屏时先看 `~/.cache/noctalia/noctalia.log`：出现 `idle behavior ... suppressed (screensaver inhibit locks=1)` 说明有程序持有 logind idle inhibitor，Noctalia 会跳过该行为，inhibitor 解除后从头重计（设置里「空闲」页的实时状态显示「已抑制空闲：外部来源」）。Chrome 播放音视频属于预期；OMP（oh-my-pi）的 `power.sleepPrevention` 默认 `idle`，agent 回合期间同样持有，`systemd-inhibit --list` 里是 `omp ... idle omp agent session block`。本机已设为 `off`（`omp config set power.sleepPrevention off`，写在 `~/.omp/agent/config.yml`，不由仓库部署，重装后手动再执行）。想立即熄屏按 `Mod+Shift+P`。
@@ -268,21 +269,11 @@ ThinkPad Fn+麦克风键默认的 `audio-micmute` trigger 状态不同步，这�
 
 ## Java / X11 应用
 
-`niri-session` 通过用户服务启动 `niri --session`。Niri 选择可用的 X11 显示编号，将 `DISPLAY` 传给它启动的程序，并在会话启动时导入用户 systemd 和 D-Bus。首次有 X11 客户端连接时，Niri 按需启动 `xwayland-satellite` 和 XWayland，因此新装需要 `xwayland-satellite` 与 `xorg-xwayland` 两个包。HMCL 的包装器和应用菜单入口都继承会话的 `DISPLAY`。`environment.d/java-awt.conf` 和包装器为 Java 设置 `_JAVA_AWT_WM_NONREPARENTING=1`，避免 Swing 窗口空白。 [Niri 的 XWayland 集成](https://niri-wm.github.io/niri/Xwayland.html) · [Niri 26.04 会话导出](https://github.com/niri-wm/niri/blob/v26.04/src/main.rs)
+Hyprland 通过 `uwsm` 管理图形会话并直接使用原生 XWayland（`xorg-xwayland`；[`hypr/hyprland.lua`](hypr/hyprland.lua) 中 `xwayland.enabled = true`、`force_zero_scaling = true`），不再需要 `xwayland-satellite`。Hyprland 为会话启动的应用提供 `DISPLAY`（通常为 `:0`，可在会话终端用 `printenv DISPLAY` 核对），HMCL 的包装器 `~/.local/bin/hmcl-bin` 和桌面入口继承该值，并以 `-Dprism.order=sw` 启动 Java。
 
-从有固定编号的版本升级时，先备份 `~/.local/bin/hmcl-bin` 和已有的 `~/.config/environment.d/xwayland-satellite.conf`。运行 `./install.sh --apply` 更新包装器，再按[迁移流程](#迁移)执行 `tool/mycfg-migrate run --apply`。普通安装是覆盖复制，旧文件由迁移清理。迁移仅删除与仓库退役版内容一致的普通文件。内容有改动的文件和符号链接会保留，需手动检查它们是否仍为 Niri 设置固定编号。
+`environment.d/java-awt.conf` 和 `hmcl-bin` 包装器都为 Java 设置 `_JAVA_AWT_WM_NONREPARENTING=1`，避免 Swing 窗口在非 reparenting 合成器下空白。`environment.d/` 的变量重新登录后生效。
 
-已有机器可用 `journalctl --user -u niri.service -b -g 'listening on X11 socket'` 查 Niri 选择的编号，用 `systemctl --user is-enabled xwayland-satellite.service` 和 `systemctl --user is-active xwayland-satellite.service` 查旧单元。若它是为 Niri 单独启用的，运行 `systemctl --user disable xwayland-satellite.service` 可取消下次启动。若仍有应用连着旧服务，等退出这些应用或结束旧会话后再停服务。其他合成器使用的服务应按其会话配置处理。
-
-当前 Niri 会话中，可以让 Niri 的子进程用它自己的 `DISPLAY` 更新服务启动环境，无需重启合成器或已有的 X11 客户端。在该 Niri 会话的终端运行：
-
-```shell
-niri msg action spawn -- dbus-update-activation-environment --systemd DISPLAY
-systemctl --user show-environment | grep '^DISPLAY='
-systemd-run --user --wait --pipe --collect /usr/bin/xprop -root
-```
-
-导入命令由 Niri 异步启动。核对 systemd 中的编号与当前 Niri 日志一致后，再启动新的应用。如果只需回退包装器，复制备份到 `~/.local/bin/hmcl-bin` 即可。如果只需撤销旧单元的停用，在确认原单元曾启用、且它使用的编号可用后运行 `systemctl --user enable --now xwayland-satellite.service`。恢复备份的环境文件会在用户管理器下次读取 `environment.d` 时重新提供原值。若再次登录 Niri，会话启动仍会导出 Niri 自行选出的编号。
+Niri/kanshi 时代固定 X11 编号的旧配置已由历史迁移清理；退役的 Niri 配置见 [`archive/niri-kanshi/`](archive/niri-kanshi/)，不影响 `/home/srk/Projects/niri` 的源码与 Rust 构建依赖。
 
 ## CTF 样本沙箱（ctfdbg / ctfrun）
 

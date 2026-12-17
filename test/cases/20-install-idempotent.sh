@@ -23,7 +23,7 @@ snapshot() {
     done < <(find . -type l -print0 | LC_ALL=C sort -z)
   )
 }
-real_config="$HOME/.config/niri/config.kdl"
+real_config="$HOME/.config/hypr/hyprland.lua"
 mtime() {
   if [[ -e "$real_config" || -L "$real_config" ]]; then
     stat -c %Y -- "$real_config"
@@ -51,10 +51,13 @@ fi
 pass '重复安装快照一致'
 [[ ! -e "$tmp/sudo.log" ]] || fail '安装不调用 sudo' "$(cat "$tmp/sudo.log")"
 pass '安装不调用 sudo'
-assert_file "$tmp/home/.config/niri/config.kdl" '安装 niri 配置'
-cmp -s "$ROOT/niri/config.kdl" "$tmp/home/.config/niri/config.kdl" || fail 'niri 配置内容一致'
-pass 'niri 配置内容一致'
+assert_file "$tmp/home/.config/hypr/hyprland.lua" '安装 Hyprland 配置'
+cmp -s "$ROOT/hypr/hyprland.lua" "$tmp/home/.config/hypr/hyprland.lua" || fail 'Hyprland 配置内容一致'
+pass 'Hyprland 配置内容一致'
+[[ ! -e "$tmp/home/.config/niri/config.kdl" && ! -e "$tmp/home/.config/kanshi/config" ]] ||
+  fail '安装不再写入退役的 Niri/kanshi 配置'
+pass '安装不再写入退役的 Niri/kanshi 配置'
 [[ -d "$tmp/home/.config/nvim" && -n "$(find "$tmp/home/.config/nvim" -mindepth 1 -print -quit)" ]] ||
   fail 'nvim 安装目录非空'
 pass 'nvim 安装目录非空'
-assert_eq "$before" "$(mtime)" '真实 HOME 的 niri 配置 mtime 不变'
+assert_eq "$before" "$(mtime)" '真实 HOME 的 Hyprland 配置 mtime 不变'

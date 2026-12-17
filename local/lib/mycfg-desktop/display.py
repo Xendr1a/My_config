@@ -7,12 +7,15 @@ IPC_TIMEOUT = 2
 
 PROFILES = {
     "mobile": "Built-in eDP-1",
-    "docked-hdmi": "External HDMI-A-1",
-    "docked-hdmi-dual": "Dual HDMI-A-1 + eDP-1",
+    "docked-dp1": "External DP-1",
+    "docked-dp1-dual": "Dual DP-1",
+    "docked-dp2": "Dual DP-2",
+    "docked-dp2-external": "External DP-2",
 }
 
 TOPOLOGY_PROFILES = {
-    "hdmi": ("docked-hdmi", "docked-hdmi-dual"),
+    "dp1": ("docked-dp1", "docked-dp1-dual"),
+    "dp2": ("docked-dp2", "docked-dp2-external"),
     "mobile": ("mobile",),
 }
 
@@ -48,8 +51,10 @@ def connected():
 
 def usable_profiles(outputs):
     present = {item["name"] for item in outputs}
-    if "HDMI-A-1" in present:
-        return TOPOLOGY_PROFILES["hdmi"]
+    if "DP-1" in present:
+        return TOPOLOGY_PROFILES["dp1"]
+    if "DP-2" in present:
+        return TOPOLOGY_PROFILES["dp2"]
     if "eDP-1" in present:
         return TOPOLOGY_PROFILES["mobile"]
     return ()
@@ -61,10 +66,14 @@ def detect_active(outputs):
     def enabled(name):
         return name in by_name and not by_name[name]["disabled"]
 
-    if "HDMI-A-1" in by_name:
-        if not enabled("HDMI-A-1"):
+    if "DP-1" in by_name:
+        if not enabled("DP-1"):
             return None
-        return "docked-hdmi-dual" if enabled("eDP-1") else "docked-hdmi"
+        return "docked-dp1-dual" if enabled("eDP-1") else "docked-dp1"
+    if "DP-2" in by_name:
+        if not enabled("DP-2"):
+            return None
+        return "docked-dp2" if enabled("eDP-1") else "docked-dp2-external"
     if enabled("eDP-1"):
         return "mobile"
     return None

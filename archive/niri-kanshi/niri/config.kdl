@@ -1,0 +1,429 @@
+// This config is in the KDL format: https://kdl.dev
+// "/-" comments out the following node.
+// Check the wiki for a full description of the configuration:
+// https://yalter.github.io/niri/Configuration:-Introduction
+
+// Input device configuration.
+// Find the full list of options on the wiki:
+// https://yalter.github.io/niri/Configuration:-Input
+
+environment {
+    TERMINAL "kitty"
+}
+
+spawn-at-startup "swaybg" "-i" "/home/srk/Pictures/wallhaven/wallhaven-gw2r2e.jpg" "-m" "fill"
+spawn-at-startup "noctalia"
+// v5 backdrop layer (blurred wallpaper) for niri overview.
+layer-rule {
+  match namespace="^noctalia-backdrop"
+  place-within-backdrop true
+}
+
+// 顶栏（noctalia-bar-*）启用实时毛玻璃：面板已改为独立悬浮，不再存在贴顶衔接断层。
+layer-rule {
+    match namespace="^noctalia-bar(-|$)"
+    background-effect {
+        xray false
+    }
+}
+
+// 圆角浮层/通知/OSD 启用实时毛玻璃，并按表面自身 alpha 遮罩平滑裁剪圆角边缘：
+// 依赖本机 niri 26.04-1.3 补丁（上游 PR niri-wm/niri#4105 + 圆角 subregion 外扩与平滑羽化）。
+// 0.22 阈值过滤 Noctalia glass(~0.13) 与 0.80 通知(~0.19) 的外阴影，并在 0.22→0.52 平滑过渡到全模糊。
+// 若后续官方 Arch 更新覆盖且上游尚未合入 #4105，niri 会提示 ignore-alpha 报错，届时重打补丁或回退 blur false。
+layer-rule {
+    match namespace="^noctalia-(notification|osd|panel|attached-panel|dock|launcher|clipboard|window-switcher|overview-launcher)$"
+    background-effect {
+        xray false
+        ignore-alpha 0.22
+    }
+}
+
+// 全局毛玻璃参数：通透玻璃，略提饱和让壁纸色透出
+blur {
+    passes 3
+    offset 3.0
+    noise 0.02
+    saturation 1.2
+}
+
+cursor {
+    xcursor-theme "capitaine-cursors"
+    xcursor-size 24
+}
+
+debug {
+    honor-xdg-activation-with-invalid-serial
+}
+input {
+    keyboard {
+        xkb {
+            // If this section is empty, niri will fetch xkb settings
+            // from org.freedesktop.locale1. You can control these using
+            // localectl set-x11-keymap.
+        }
+
+        // Enable numlock on startup, omitting this setting disables it.
+        numlock
+    }
+
+    touchpad {
+        tap
+        natural-scroll
+        accel-speed 0.5
+    }
+
+    mouse {
+         accel-speed -0.8
+         accel-profile "adaptive"
+    }
+
+    trackpoint {
+        accel-speed 0.6
+    }
+}
+
+// 显示参数由 kanshi/config 管理。启动时优先聚焦已连接的外屏。
+output "DP-1" {
+    focus-at-startup
+}
+
+output "DP-2" {
+    focus-at-startup
+}
+
+layout {
+    background-color "#0d1117"
+    gaps 10
+
+    preset-column-widths {
+        proportion 0.33333
+        proportion 0.5
+        proportion 0.66667
+    }
+
+    focus-ring {
+        width 4
+        active-color "#2063db"
+        inactive-color "#30363d"
+    }
+
+    border {
+        off
+        width 4
+        active-color "#2063db"
+        inactive-color "#30363d"
+        urgent-color "#da3633"
+    }
+
+    shadow {
+        on
+        softness 22
+        spread 2
+        offset x=0 y=4
+        color "#00000080"
+    }
+}
+
+// 默认窗口布局（新窗口模式、列对齐与宽度）由桌面管理面板维护。
+include "./mycfg-layout.kdl"
+
+// spawn-at-startup "waybar"
+
+hotkey-overlay {
+    // skip-at-startup
+}
+
+prefer-no-csd
+
+screenshot-path "~/Pictures/Screenshots/Screenshot from %Y-%m-%d %H-%M-%S.png"
+
+animations {
+    workspace-switch {
+        spring damping-ratio=0.92 stiffness=900 epsilon=0.0001
+    }
+    horizontal-view-movement {
+        spring damping-ratio=0.92 stiffness=850 epsilon=0.0001
+    }
+    window-movement {
+        spring damping-ratio=0.92 stiffness=850 epsilon=0.0001
+    }
+    window-resize {
+        spring damping-ratio=0.92 stiffness=850 epsilon=0.0001
+    }
+    window-open {
+        duration-ms 180
+        curve "ease-out-expo"
+    }
+    window-close {
+        duration-ms 150
+        curve "ease-out-quad"
+    }
+}
+
+// Window rules
+window-rule {
+    match app-id=r#"firefox$"# title="^Picture-in-Picture$"
+    match app-id=r#"^google-chrome$"# title="^(Picture in picture|画中画)$"
+    open-floating true
+}
+
+// fcitx X11 候选框被 niri 当普通平铺窗口抢焦点，微信里切输入法就会闪一下然后打不了中文
+window-rule {
+    match app-id="^fcitx$" title="^Fcitx5 Input Window$"
+    open-floating true
+    open-focused false
+}
+
+/-window-rule {
+    match app-id=r#"^org\.keepassxc\.KeePassXC$"#
+    match app-id=r#"^org\.gnome\.World\.Secrets$"#
+    block-out-from "screen-capture"
+}
+
+window-rule {
+    geometry-corner-radius 8
+    clip-to-geometry true
+}
+
+// Luciole 的 Portal 文件选择器即使没有父窗口也按浮动对话框打开。
+window-rule {
+    match app-id=r#"^dev\.noctalia\.luciole-chooser$"#
+    open-floating true
+}
+
+// 平铺终端彼此不重叠，用 xray true 省电且切屏动画零闪烁
+window-rule {
+    match app-id=r#"^(kitty|Alacritty|foot)$"#
+    background-effect {
+        blur true
+        xray true
+    }
+}
+
+// 浮动窗口开启真·实时模糊采样（对透明或已启用模糊的浮窗生效，不影响不透明弹窗）
+window-rule {
+    match is-floating=true
+    background-effect {
+        xray false
+    }
+}
+
+
+// Manggo 1.4.0 (GTK4) 已通过 set_window_geometry 扣除透明阴影，使用原生焦点环贴边。
+window-rule {
+    match app-id=r#"^com\.pylogmon\.Manggo$"#
+    draw-border-with-background false
+    geometry-corner-radius 12
+}
+
+// 避免平铺模式下初始 configure 撑宽并写回配置；关闭 tiled-state 让 GTK4 重开短文本时正常缩回高度。
+window-rule {
+    match app-id=r#"^com\.pylogmon\.Manggo$"# title="^(翻译|Translation)$"
+    open-floating true
+    tiled-state false
+}
+
+// Gemini Desktop 的 Mini Chat（标题 "Google Gemini"）与 Speak-to-Window 胶囊（标题 "Stream to Cursor"）
+// 为透明无边框浮窗；上方预留透明区域供回答展开，关闭 focus-ring、border 和 shadow 避免外框包住透明空白。
+// 主窗口（标题固定 "Gemini"）、DevTools 与登录弹窗不受此规则影响，保留默认窗口布局行为。
+window-rule {
+    match app-id=r#"^(com\.google\.Gemini|Gemini)$"# title=r#"^(Google Gemini|Stream to Cursor)$"#
+    open-floating true
+    default-floating-position x=24 y=24 relative-to="bottom-right"
+    draw-border-with-background false
+    focus-ring {
+        off
+    }
+    border {
+        off
+    }
+    shadow {
+        off
+    }
+}
+
+binds {
+    Mod+Shift+Slash { show-hotkey-overlay; }
+
+    // 自定义快捷键
+    Mod+E hotkey-overlay-title="Open File Manager: Luciole" { spawn "luciole"; }
+    // spawn 不走 shell，niri 自己的 PATH 里没有 ~/.local/bin，必须显式展开
+    Mod+Shift+S repeat=false hotkey-overlay-title="Screenshot & Annotate" { spawn-sh "exec ~/.local/bin/screenshot-annotate"; }
+    // Wayland 全局热键由 niri 注册，manggo --action 支持自动启动或转发到已有实例。
+    // Manggo 1.4.1 起 CLI 不再接受 --text，改用位置参数：--action selection-text <text>。
+    // 仅在主选区非空时触发，避免空选区走 selection-translation 注入虚拟键盘 Ctrl+C（niri/Smithay 下会误切 Caps Lock 并弹空窗）。
+    Mod+A repeat=false hotkey-overlay-title="Translate Selection" {
+        spawn-sh r#"
+            if selected=$(/usr/bin/timeout 1s /usr/bin/wl-paste --primary --type text --no-newline 2>/dev/null); then
+                case "$selected" in
+                    *[![:space:]]*)
+                        exec /usr/bin/manggo --action selection-text "$selected"
+                        ;;
+                esac
+            fi
+        "#
+    }
+    Mod+S repeat=false hotkey-overlay-title="Translate Screen Area" { spawn "manggo" "--action" "screenshot-translation"; }
+    Mod+Shift+A hotkey-overlay-title="Open Translator" { spawn "manggo" "--action" "input-translation"; }
+    // Gemini Desktop：niri 不提供 GlobalShortcuts portal，由 niri 直接调用单实例 CLI 切换窗口。
+    Mod+G repeat=false hotkey-overlay-title="Toggle Gemini Mini Chat" { spawn "gemini-desktop" "--toggle-minichat"; }
+    Mod+Shift+G repeat=false hotkey-overlay-title="Toggle Gemini" { spawn "gemini-desktop" "--toggle"; }
+    Ctrl+Alt+Right hotkey-overlay-title="Media Next" { spawn "noctalia" "msg" "media" "next"; }
+    Ctrl+Alt+Left hotkey-overlay-title="Media Previous" { spawn "noctalia" "msg" "media" "previous"; }
+    Mod+B hotkey-overlay-title="Clipboard" { spawn "noctalia" "msg" "panel-toggle" "clipboard"; }
+    Mod+T hotkey-overlay-title="Open a Terminal: Kitty" { spawn "kitty"; }
+    Mod+D hotkey-overlay-title="Run an Application: launcher" { spawn "noctalia" "msg" "panel-toggle" "launcher"; }
+    Super+Alt+L hotkey-overlay-title="Lock the Screen" { spawn "noctalia" "msg" "session" "lock"; }
+
+    // Volume
+    XF86AudioRaiseVolume allow-when-locked=true { spawn-sh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.02+"; }
+    XF86AudioLowerVolume allow-when-locked=true { spawn-sh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.02-"; }
+    XF86AudioMute        allow-when-locked=true { spawn-sh "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"; }
+    XF86AudioMicMute     allow-when-locked=true { spawn-sh "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"; }
+
+    // Brightness
+    XF86MonBrightnessUp allow-when-locked=true { spawn "noctalia" "msg" "brightness-up"; }
+    XF86MonBrightnessDown allow-when-locked=true { spawn "noctalia" "msg" "brightness-down"; }
+
+    // Media
+    XF86AudioPlay allow-when-locked=true { spawn "noctalia" "msg" "media" "toggle"; }
+    XF86AudioPause allow-when-locked=true { spawn "noctalia" "msg" "media" "pause"; }
+    XF86AudioNext allow-when-locked=true { spawn "noctalia" "msg" "media" "next"; }
+    XF86AudioPrev allow-when-locked=true { spawn "noctalia" "msg" "media" "previous"; }
+    XF86AudioStop allow-when-locked=true { spawn "noctalia" "msg" "media" "stop"; }
+
+    // Overview
+    Mod+O repeat=false { toggle-overview; }
+
+    Mod+Q repeat=false { close-window; }
+
+    Mod+Left  { focus-column-left; }
+    Mod+Down  { focus-window-down; }
+    Mod+Up    { focus-window-up; }
+    Mod+Right { focus-column-right; }
+    Mod+H     { focus-column-left; }
+    Mod+J     { focus-window-down; }
+    Mod+K     { focus-window-up; }
+    Mod+L     { focus-column-right; }
+
+    Mod+Ctrl+Left  { move-column-left; }
+    Mod+Ctrl+Down  { move-window-down; }
+    Mod+Ctrl+Up    { move-window-up; }
+    Mod+Ctrl+Right { move-column-right; }
+    Mod+Ctrl+H     { move-column-left; }
+    Mod+Ctrl+J     { move-window-down; }
+    Mod+Ctrl+K     { move-window-up; }
+    Mod+Ctrl+L     { move-column-right; }
+
+    Mod+Home { focus-column-first; }
+    Mod+End  { focus-column-last; }
+    Mod+Ctrl+Home { move-column-to-first; }
+    Mod+Ctrl+End  { move-column-to-last; }
+
+    Mod+Shift+Left  { focus-monitor-left; }
+    Mod+Shift+Down  { focus-monitor-down; }
+    Mod+Shift+Up    { focus-monitor-up; }
+    Mod+Shift+Right { focus-monitor-right; }
+    Mod+Shift+H     { focus-monitor-left; }
+    Mod+Shift+J     { focus-monitor-down; }
+    Mod+Shift+K     { focus-monitor-up; }
+    Mod+Shift+L     { focus-monitor-right; }
+
+    Mod+Shift+Ctrl+Left  { move-column-to-monitor-left; }
+    Mod+Shift+Ctrl+Down  { move-column-to-monitor-down; }
+    Mod+Shift+Ctrl+Up    { move-column-to-monitor-up; }
+    Mod+Shift+Ctrl+Right { move-column-to-monitor-right; }
+    Mod+Shift+Ctrl+H     { move-column-to-monitor-left; }
+    Mod+Shift+Ctrl+J     { move-column-to-monitor-down; }
+    Mod+Shift+Ctrl+K     { move-column-to-monitor-up; }
+    Mod+Shift+Ctrl+L     { move-column-to-monitor-right; }
+
+    Mod+Page_Down      { focus-workspace-down; }
+    Mod+Page_Up        { focus-workspace-up; }
+    Mod+U              { focus-workspace-down; }
+    Mod+I              { focus-workspace-up; }
+    Mod+Ctrl+Page_Down { move-column-to-workspace-down; }
+    Mod+Ctrl+Page_Up   { move-column-to-workspace-up; }
+    Mod+Ctrl+U         { move-column-to-workspace-down; }
+    Mod+Ctrl+I         { move-column-to-workspace-up; }
+
+    Mod+Shift+Page_Down { move-workspace-down; }
+    Mod+Shift+Page_Up   { move-workspace-up; }
+    Mod+Shift+U         { move-workspace-down; }
+    Mod+Shift+I         { move-workspace-up; }
+
+    Mod+WheelScrollDown      cooldown-ms=150 { focus-workspace-down; }
+    Mod+WheelScrollUp        cooldown-ms=150 { focus-workspace-up; }
+    Mod+Ctrl+WheelScrollDown cooldown-ms=150 { move-column-to-workspace-down; }
+    Mod+Ctrl+WheelScrollUp   cooldown-ms=150 { move-column-to-workspace-up; }
+
+    Mod+WheelScrollRight      { focus-column-right; }
+    Mod+WheelScrollLeft       { focus-column-left; }
+    Mod+Ctrl+WheelScrollRight { move-column-right; }
+    Mod+Ctrl+WheelScrollLeft  { move-column-left; }
+
+    Mod+Shift+WheelScrollDown      { focus-column-right; }
+    Mod+Shift+WheelScrollUp        { focus-column-left; }
+    Mod+Ctrl+Shift+WheelScrollDown { move-column-right; }
+    Mod+Ctrl+Shift+WheelScrollUp   { move-column-left; }
+
+    Mod+1 { focus-workspace 1; }
+    Mod+2 { focus-workspace 2; }
+    Mod+3 { focus-workspace 3; }
+    Mod+4 { focus-workspace 4; }
+    Mod+5 { focus-workspace 5; }
+    Mod+6 { focus-workspace 6; }
+    Mod+7 { focus-workspace 7; }
+    Mod+8 { focus-workspace 8; }
+    Mod+9 { focus-workspace 9; }
+    Mod+Ctrl+1 { move-column-to-workspace 1; }
+    Mod+Ctrl+2 { move-column-to-workspace 2; }
+    Mod+Ctrl+3 { move-column-to-workspace 3; }
+    Mod+Ctrl+4 { move-column-to-workspace 4; }
+    Mod+Ctrl+5 { move-column-to-workspace 5; }
+    Mod+Ctrl+6 { move-column-to-workspace 6; }
+    Mod+Ctrl+7 { move-column-to-workspace 7; }
+    Mod+Ctrl+8 { move-column-to-workspace 8; }
+    Mod+Ctrl+9 { move-column-to-workspace 9; }
+
+    Mod+BracketLeft  { consume-or-expel-window-left; }
+    Mod+BracketRight { consume-or-expel-window-right; }
+
+    Mod+Comma  { consume-window-into-column; }
+    Mod+Period { expel-window-from-column; }
+
+    Mod+R { switch-preset-column-width; }
+    Mod+Shift+R { switch-preset-window-height; }
+    Mod+Ctrl+R { reset-window-height; }
+    Mod+F { maximize-column; }
+    Mod+Shift+F { fullscreen-window; }
+
+    Mod+Ctrl+F { expand-column-to-available-width; }
+
+    Mod+C { center-column; }
+    Mod+Ctrl+C { center-visible-columns; }
+
+    Mod+Minus { set-column-width "-10%"; }
+    Mod+Equal { set-column-width "+10%"; }
+    Mod+Shift+Minus { set-window-height "-10%"; }
+    Mod+Shift+Equal { set-window-height "+10%"; }
+
+    Mod+V       { toggle-window-floating; }
+    Mod+Shift+V { switch-focus-between-floating-and-tiling; }
+
+    Mod+W { toggle-column-tabbed-display; }
+
+    Print { screenshot; }
+    Ctrl+Print { screenshot-screen; }
+    Alt+Print { screenshot-window; }
+
+    Mod+Escape allow-inhibiting=false { toggle-keyboard-shortcuts-inhibit; }
+
+    Mod+Shift+E { quit; }
+    Ctrl+Alt+Delete { quit; }
+
+    Mod+P repeat=false hotkey-overlay-title="切换显示档位" { spawn-sh "exec ~/.local/bin/mycfg-desktop display-cycle"; }
+    Mod+Shift+P { power-off-monitors; }
+}
+include "./noctalia.kdl"

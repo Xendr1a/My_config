@@ -5,12 +5,6 @@ hypr/rules.lua	~/.config/hypr/rules.lua	user	Hyprland 窗口与层规则（Nocta
 hypr/binds.lua	~/.config/hypr/binds.lua	user	Hyprland 快捷键（应用、Noctalia 截图、布局感知导航、热切布局与便签）
 hypr/noctalia.lua	~/.config/hypr/noctalia.lua	user	Noctalia 生成的 Hyprland 边框/分组配色，缺失时初始化	state
 xdg-desktop-portal/hyprland-portals.conf	~/.config/xdg-desktop-portal/hyprland-portals.conf	user	Hyprland Portal：文件选择 Luciole、访问授权和通知 GTK，截图/录屏/全局快捷键 hyprland
-niri/config.kdl	~/.config/niri/config.kdl	user	niri 主配置：启动焦点、键位、启动项
-niri/noctalia.kdl	~/.config/niri/noctalia.kdl	user	Noctalia 生成的 niri 焦点框/边框配色，缺失时初始化	state
-niri/mycfg-layout.kdl	~/.config/niri/mycfg-layout.kdl	user	默认窗口布局（新窗口模式、列对齐与宽度），由桌面管理面板维护
-niri/outputs.kdl	~/.config/niri/outputs.kdl	user	输出布局：由 Noctalia niri-displays 面板生成	state
-niri/displays-policy.json	~/.config/niri/displays-policy.json	user	niri-displays 面板的策略（插外接屏时关内屏）	state
-xdg-desktop-portal/niri-portals.conf	~/.config/xdg-desktop-portal/niri-portals.conf	user	niri Portal：文件选择 Luciole、访问授权和通知 GTK，截图 wlr，屏幕共享优先 niri
 autostart/com.pylogmon.Manggo.desktop	~/.config/autostart/com.pylogmon.Manggo.desktop	user	Manggo 登录自启（应用管理，保留已有设置）	state
 autostart/com.google.Gemini.desktop	~/.config/autostart/com.google.Gemini.desktop	user	Gemini Desktop 登录静默自启（应用管理，保留已有设置）	state
 gemini-desktop/gemini-desktop-flags.conf	~/.config/gemini-desktop-flags.conf	user	Gemini Desktop Electron Wayland 与 fcitx5 输入法启动参数
@@ -27,7 +21,6 @@ pacman/makepkg.conf	~/.config/pacman/makepkg.conf	user	用户级 makepkg 配置�
 yay/config.json	~/.config/yay/config.json	user	yay 用户配置（开启构建后自动清理缓存，保留默认 removemake）
 clash-verge/Script.js	~/.local/share/io.github.clash-verge-rev.clash-verge-rev/profiles/Script.js	user	Clash Verge 全局扩展脚本：加密 DNS、机场无关统一策略组、校园网学术与广告拦截分流
 clash-verge/Merge.yaml	~/.local/share/io.github.clash-verge-rev.clash-verge-rev/profiles/Merge.yaml	user	Clash Verge 全局合并模板：tcp-concurrent、geo 自动更新与 TUN 域名嗅探 sniffer
-kanshi/config	~/.config/kanshi/config	user	显示参数与热插拔档位（docked-dp1 / docked-dp2 / mobile）
 fcitx5/config	~/.config/fcitx5/config	user	输入法快捷键与行为
 fcitx5/profile	~/.config/fcitx5/profile	user	输入法组与当前默认输入法	state
 fcitx5/conf/chttrans.conf	~/.config/fcitx5/conf/chttrans.conf	user	输入法组件配置
@@ -58,15 +51,11 @@ local/bin/ctfrun	~/.local/bin/ctfrun	user	沙箱里跑任意命令
 local/completions/_ctfrun	~/.oh-my-zsh/custom/completions/_ctfrun	user	ctfrun/ctfdbg 的 zsh 补全（oh-my-zsh 已把它放进 $fpath，装完新开 shell 生效）
 local/bin/hmcl-bin	~/.local/bin/hmcl-bin	user	HMCL 的 java/xwayland 包装
 local/bin/mailsend	~/.local/bin/mailsend	user	命令行发信：复用 Thunderbird 凭据（password / Gmail XOAUTH2），不落明文密码
-local/bin/screenshot-annotate	~/.local/bin/screenshot-annotate	user	区域截图 + satty 标注，Enter 复制并存盘
 local/bin/mycfg-desktop	~/.local/bin/mycfg-desktop	user	桌面管理命令入口（Hyprland 显示档位、Portal 只读检查、默认应用与维护）
 local/share/dbus-1/services/org.freedesktop.FileManager1.service	~/.local/share/dbus-1/services/org.freedesktop.FileManager1.service	user	FileManager1 交给 Luciole（优先于 Nautilus 的系统服务文件）
 local/lib/mycfg-desktop/	~/.local/lib/mycfg-desktop/	user	Hyprland 显示档位、Portal 检查、默认应用与维护检查实现
 micmute-led/micmute-led-sync.sh	~/.local/bin/micmute-led-sync.sh	user	麦克风静音 LED 同步脚本
 micmute-led/micmute-led-sync.service	~/.config/systemd/user/micmute-led-sync.service	user	对应 user 服务
-systemd/user/kanshi.service	~/.config/systemd/user/kanshi.service	user	kanshi 随图形会话启动
-systemd/user/kanshi.service.d/10-not-hyprland.conf	~/.config/systemd/user/kanshi.service.d/10-not-hyprland.conf	user	Hyprland 会话下跳过 kanshi.service，由 hypr/monitors.lua 原生管理输出
-systemd/user/niri-screenshare.service.d/10-mycfg-no-portal-config.conf	~/.config/systemd/user/niri-screenshare.service.d/10-mycfg-no-portal-config.conf	user	可选 niri-screenshare 后端禁止改写通用 Portal 路由
 systemd/user/hermes-gateway.service	~/.config/systemd/user/hermes-gateway.service	user	Hermes gateway 单元（上游安装器写入，hermes update 会重写，漂了以实机为准）
 systemd/user/hermes-gateway.service.d/launch.conf	~/.config/systemd/user/hermes-gateway.service.d/launch.conf	user	gateway 用 /usr/bin/hermes wrapper 启动（覆盖单元里的 ExecStart）
 systemd/user/hermes-gateway.service.d/proxy.conf	~/.config/systemd/user/hermes-gateway.service.d/proxy.conf	user	gateway 转发走本机 7897 代理
