@@ -121,7 +121,13 @@ if recent_files_value=$(gsettings get "${recent_files_key[@]}" 2>/dev/null) && [
   fi
 fi
 if [[ "$steps" -eq 0 ]]; then echo '无后续步骤'; fi
-echo 'niri msg action load-config-file'
+if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" || "${XDG_CURRENT_DESKTOP:-}" == *Hyprland* ]]; then
+  echo 'hyprctl reload'
+elif [[ -n "${NIRI_SOCKET:-}" || "${XDG_CURRENT_DESKTOP:-}" == *niri* ]]; then
+  echo 'niri msg action load-config-file'
+else
+  echo 'hyprctl reload  # 若在 Niri 会话则用：niri msg action load-config-file'
+fi
 echo '重新登录后 environment.d/ 才生效'
 echo 'root 条目仍需按 install.sh 打印的 sudo 命令自己跑'
 [[ "$apply" -eq 0 || ( "$tmux_blocked" -eq 0 && "$noctalia_failed" -eq 0 ) ]]

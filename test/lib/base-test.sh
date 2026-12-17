@@ -6,6 +6,10 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
 fi
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+# Isolate test cases from host XDG_*_HOME (e.g. set by uwsm/Hyprland) so HOME="$tmp/home"
+# never leaks into real ~/.config, ~/.local/share, ~/.local/state or ~/.cache.
+unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
+export GSETTINGS_BACKEND=memory
 
 pass() { printf 'ok - %s\n' "$1"; }
 skip() { printf 'ok - %s # SKIP %s\n' "$1" "$2"; }

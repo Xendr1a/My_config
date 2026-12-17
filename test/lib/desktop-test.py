@@ -1,12 +1,10 @@
 import json
 import os
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import tomllib
 from unittest.mock import patch
 
@@ -16,15 +14,6 @@ root = Path(sys.argv[1]).resolve()
 
 def passed(description):
     print("ok", description, flush=True)
-
-
-def eventually(predicate):
-    deadline = time.monotonic() + 7
-    while time.monotonic() < deadline:
-        if predicate():
-            return
-        time.sleep(0.05)
-    raise AssertionError("detached rollback did not finish")
 
 
 def desktop_entry(tmp, env):
@@ -217,7 +206,7 @@ def mime_defaults(tmp, home, env, cli):
     passed("旧 XDG_DATA_HOME 显式默认保留，kept 报告实际 Firefox")
     data_mime.unlink()
 
-    data_scoped = applications / "niri-mimeapps.list"
+    data_scoped = applications / "hyprland-mimeapps.list"
     data_scoped.write_text("[Default Applications]\ntext/html=firefox.desktop;\n")
     mime.write_text("[Default Applications]\napplication/zip=other.desktop;\n")
     preview = cli("mime-defaults")
@@ -260,7 +249,7 @@ def mime_defaults(tmp, home, env, cli):
     }
     passed("网页组混合时一次选择统一 http/https/HTML，保留完整回退顺序")
 
-    scoped = home / ".config/niri-mimeapps.list"
+    scoped = home / ".config/hyprland-mimeapps.list"
     mime.write_text("[Default Applications]\napplication/zip=other.desktop;\n")
     scoped.write_text("[Default Applications]\ntext/html=firefox.desktop;\n")
     result = cli("mime-defaults", "--apply")
@@ -275,7 +264,7 @@ def mime_defaults(tmp, home, env, cli):
     assert cli("mime-status")["file"] == str(scoped)
     passed("桌面特定 mimeapps 优先，补齐只写实际读取的文件，通用文件不变")
 
-    # 无图形会话：不猜 niri，只读写通用文件；专属文件留给对应桌面环境。
+    # 无图形会话：不猜桌面名，只读写通用文件；专属文件留给对应桌面环境。
     mime.write_text("[Default Applications]\napplication/zip=other.desktop;\n")
     scoped.write_text("[Default Applications]\ntext/html=firefox.desktop;\n")
     desktop_context = env.pop("XDG_CURRENT_DESKTOP")
@@ -351,7 +340,7 @@ def mime_defaults(tmp, home, env, cli):
             "HOME": str(real_home), "XDG_CONFIG_HOME": str(real_home / ".config"),
             "XDG_DATA_HOME": str(real_home / ".local/share"),
             "XDG_STATE_HOME": str(real_home / ".local/state"),
-            "XDG_DATA_DIRS": "/usr/local/share:/usr/share", "XDG_CURRENT_DESKTOP": "niri",
+            "XDG_DATA_DIRS": "/usr/local/share:/usr/share", "XDG_CURRENT_DESKTOP": "Hyprland",
         }
         helper = root / "local/bin/mycfg-desktop"
         preview = subprocess.run([helper, "mime-defaults"], env=real_env, text=True,
@@ -386,9 +375,9 @@ def main(tmp):
         "HOME": str(home), "PATH": f"{bin_dir}:/usr/bin:/bin", "XDG_RUNTIME_DIR": str(tmp / "run"),
         "TMPDIR": str(tmp), "XDG_DATA_HOME": str(home / ".local/share"), "XDG_DATA_DIRS": str(tmp / "files"),
         "XDG_CONFIG_HOME": str(home / ".config"), "XDG_STATE_HOME": str(home / ".local/state"),
-        "XDG_CURRENT_DESKTOP": "niri", "MYCFG_DESKTOP_FIXTURE": str(tmp), "MYCONFIG_REPO": str(repo),
+        "XDG_CURRENT_DESKTOP": "Hyprland", "MYCFG_DESKTOP_FIXTURE": str(tmp), "MYCONFIG_REPO": str(repo),
         "DBUS_SESSION_BUS_ADDRESS": f"unix:path={tmp}/run/no-bus", "WAYLAND_DISPLAY": "fake",
-        "NIRI_SOCKET": str(tmp / "run/no-niri"),
+        "HYPRLAND_INSTANCE_SIGNATURE": "fake-hypr",
         "XDG_DESKTOP_PORTAL_DIR": str(tmp / "portals"),
     }
     applications = tmp / "files/applications"
@@ -401,7 +390,7 @@ def main(tmp):
     }.items():
         (applications / app).write_text(
             f"[Desktop Entry]\nType=Application\nName={app}\nExec=/usr/bin/true\nMimeType={types}\n")
-    for name in ("niri", "kanshictl", "systemd-run", "systemctl", "busctl", "pacman", "noctalia"):
+    for name in ("hyprctl", "busctl", "pacman", "noctalia"):
         script = bin_dir / name
         shutil.copyfile(root / "test/lib/desktop-mocks.py", script)
         script.chmod(0o755)
@@ -414,6 +403,18 @@ def main(tmp):
                  "x-scheme-handler/https=google-chrome.desktop;", "inode/directory=dev.noctalia.luciole.desktop;",
                  "x-scheme-handler/mailto=org.mozilla.Thunderbird.desktop;"):
         assert line in seeded
+    for rel in (
+        ".config/hypr/hyprland.lua",
+        ".config/hypr/monitors.lua",
+        ".config/hypr/rules.lua",
+        ".config/hypr/binds.lua",
+        ".config/hypr/noctalia.lua",
+        ".config/xdg-desktop-portal/hyprland-portals.conf",
+        ".config/systemd/user/kanshi.service.d/10-not-hyprland.conf",
+        ".config/niri/config.kdl",
+        ".config/kanshi/config",
+    ):
+        assert (home / rel).is_file(), f"missing installed {rel}"
     destination = home / ".local/share/noctalia/plugins/mycfg-desktop"
     assert (destination / "plugin.toml").read_bytes() == (root / "noctalia/plugins/mycfg-desktop/plugin.toml").read_bytes()
     assert all((destination / script).exists() for script in ("panel.luau", "launcher.luau", "shortcut.luau"))
@@ -422,6 +423,7 @@ def main(tmp):
     assert [item["id"] for item in plugin["widget"]] == ["launcher"]
     assert [item["id"] for item in plugin["shortcut"]] == ["open"]
     assert (plugin["panel"][0]["placement"], plugin["panel"][0]["position"]) == ("floating", "center")
+    assert "hyprland" in plugin["dependencies"] and "niri-screenshare" not in plugin["dependencies"]
     with (home / ".config/noctalia/config.toml").open("rb") as stream:
         shell_config = tomllib.load(stream)
     assert shell_config["plugins"]["enabled"] == ["mycfg/desktop"]
@@ -431,7 +433,10 @@ def main(tmp):
     shell_state = tomllib.loads((home / ".local/state/noctalia/settings.toml").read_text())
     repo_state = tomllib.loads((root / "noctalia/settings.toml").read_text())
     builtin_templates = shell_state["theme"]["templates"]["builtin_ids"]
-    assert "kitty" in builtin_templates and "foot" not in builtin_templates
+    assert shell_state["theme"]["source"] == "custom"
+    assert shell_state["theme"]["custom_palette"] == "GitHub-Cobalt"
+    assert {"hyprland", "niri", "kitty"} <= set(builtin_templates) and "foot" not in builtin_templates
+    assert shell_state["shell"]["screenshot"]["directory"] == "/home/srk/Pictures/Screenshots"
     assert shell_state["bar"]["default"]["start"] == repo_state["bar"]["default"]["start"]
     assert shell_config["bar"]["default"]["start"] == ["desktop", "sysmon", "ram", "media"]
     assert shell_config["widget"]["desktop"]["type"] == "mycfg/desktop:launcher"
@@ -441,7 +446,8 @@ def main(tmp):
     assert shell_config["idle"]["behavior"]["lock-and-suspend"]["enabled"] is False
     dropin = home / ".config/systemd/user/niri-screenshare.service.d/10-mycfg-no-portal-config.conf"
     assert dropin.read_bytes() == b"[Service]\nEnvironment=NIRI_SCREENSHARE_NO_PORTAL_CONFIG=1\n"
-    assert "niri-screenshare" not in plugin["dependencies"]
+    kanshi_dropin = home / ".config/systemd/user/kanshi.service.d/10-not-hyprland.conf"
+    assert "ConditionEnvironment=!HYPRLAND_INSTANCE_SIGNATURE" in kanshi_dropin.read_text()
     migration = root / "migrations/20261129120000-prune-noctalia-caffeine.sh"
     migrate = ["bash", "-euo", "pipefail", migration]
     migration_env = env | {"MYCONFIG_REPO": str(root)}
@@ -452,24 +458,23 @@ def main(tmp):
     assert legacy.read_text() == "-- 用户修改的脚本\n"
     legacy.unlink()
     executable = home / ".local/bin/mycfg-desktop"
-    assert os.access(executable, os.X_OK) and (home / ".local/lib/mycfg-desktop/display.py").is_file()
-    passed("正式安装入口在隔离 HOME 安装插件、可执行命令和实现")
+    lib_dir = home / ".local/lib/mycfg-desktop"
+    assert os.access(executable, os.X_OK) and (lib_dir / "display.py").is_file()
+    assert not (lib_dir / "kanshi_config.py").exists() and not (lib_dir / "layout.py").exists()
+    passed("正式安装入口在隔离 HOME 安装 Hyprland 配置、插件、可执行命令与精简实现")
     desktop_entry(tmp, env)
     noctalia_post(tmp, home, env)
 
-    display = home / ".config/kanshi/config"
-    portal = home / ".config/xdg-desktop-portal/niri-portals.conf"
-    layout = home / ".config/niri/mycfg-layout.kdl"
-    display_repo = repo / "kanshi/config"
-    portal_repo = repo / "xdg-desktop-portal/niri-portals.conf"
-    layout_repo = repo / "niri/mycfg-layout.kdl"
-    for file in (display_repo, portal_repo, layout_repo):
-        file.parent.mkdir()
+    monitors_live = home / ".config/hypr/monitors.lua"
+    portal = home / ".config/xdg-desktop-portal/hyprland-portals.conf"
+    monitors_repo = repo / "hypr/monitors.lua"
+    portal_repo = repo / "xdg-desktop-portal/hyprland-portals.conf"
+    for file in (monitors_repo, portal_repo):
+        file.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(root / file.relative_to(repo), file)
     (repo / "MANIFEST.tsv").write_text(
-        "kanshi/config\t~/.config/kanshi/config\tuser\tdisplay\n"
-        "xdg-desktop-portal/niri-portals.conf\t~/.config/xdg-desktop-portal/niri-portals.conf\tuser\tportal\n"
-        "niri/mycfg-layout.kdl\t~/.config/niri/mycfg-layout.kdl\tuser\tlayout\n"
+        "hypr/monitors.lua\t~/.config/hypr/monitors.lua\tuser\tdisplay\n"
+        "xdg-desktop-portal/hyprland-portals.conf\t~/.config/xdg-desktop-portal/hyprland-portals.conf\tuser\tportal\n"
     )
     for file in ("tools/check-sync.sh", "tool/mycfg-pkgs", "tool/mycfg-migrate"):
         target = repo / file
@@ -478,19 +483,7 @@ def main(tmp):
     (repo / "packages").mkdir()
     (repo / "migrations").mkdir()
     (repo / "packages/official.txt").write_text("example-installed\n")
-    # 仓库里的布局文件保留用户的当前偏好；测试固定用默认值，避免依赖本机选择。
-    sys.path.insert(0, str(home / ".local/lib/mycfg-desktop"))
-    import layout as layout_module
-    base_layout = layout_module.render(layout_module.settings())
-    layout.write_text(base_layout)
-    layout_repo.write_text(base_layout)
-    base_display, base_portal = display.read_text(), portal.read_text()
-    mode = lambda hertz: dict(width=2240, height=1400, refresh_rate=hertz)
-    output = {"eDP-1": {"modes": [mode(60002), mode(60000)], "current_mode": 0, "vrr_enabled": True,
-                        "logical": {"x": 0, "y": 0, "scale": 7 / 6, "transform": "Normal"}}}
-    (tmp / "outputs.json").write_text(json.dumps(output))
-    state = home / ".local/state/my_config/desktop"
-    pending = state / "display-pending.json"
+    base_monitors, base_portal = monitors_live.read_text(), portal.read_text()
 
     def cli(*args, ok=True):
         result = subprocess.run([executable, *args], env=env, text=True, capture_output=True, timeout=14)
@@ -498,162 +491,91 @@ def main(tmp):
         assert (result.returncode == 0) == ok and payload["ok"] == ok, (args, payload, result.stderr)
         return payload
 
-    def visual(*args, ok=True):
-        current = cli("display-status")
-        return cli("display-apply", current["revision"], *args, "--seconds=3", ok=ok)
+    # Verify obsolete subcommands were removed
+    for obsolete in ("layout-status", "display-apply", "portal-set", "portal-restore"):
+        rejected = subprocess.run([executable, obsolete], env=env, text=True, capture_output=True, timeout=8)
+        assert rejected.returncode == 2, (obsolete, rejected.returncode, rejected.stderr)
+    passed("已移除废弃的 kanshi/layout/portal-set 子命令")
 
+    # Hyprland-native display tests
+    monitors_path = tmp / "monitors.json"
+    edp_on = {"name": "eDP-1", "width": 2240, "height": 1400, "refreshRate": 60.002,
+              "scale": 1.25, "x": 0, "y": 0, "vrr": True, "disabled": False}
+    edp_off = edp_on | {"disabled": True}
+    dp1_on = {"name": "DP-1", "width": 2560, "height": 1440, "refreshRate": 200.0,
+              "scale": 1.0, "x": 0, "y": 0, "vrr": False, "disabled": False}
+    dp2_on = {"name": "DP-2", "width": 2560, "height": 1440, "refreshRate": 200.0,
+              "scale": 1.0, "x": 0, "y": 0, "vrr": False, "disabled": False}
+
+    monitors_path.write_text(json.dumps([edp_on]))
+    (tmp / "activeworkspace.json").write_text(json.dumps({
+        "id": 1, "name": "1", "monitor": "eDP-1", "tiledLayout": "scrolling",
+    }))
     initial = cli("display-status")
-    assert initial["active"] == "mobile" and initial["outputs"][0]["current"] == mode(60002)
-    assert initial["outputs"][0]["vrr"] and len(initial["profiles"]) == 5
-    args = ("mobile", "eDP-1", "on", "60000", "1.25", "--position=0,10")
-    assert "at least one enabled screen" in visual("mobile", "eDP-1", "off", "60002", "1.166667", "--position=0,0", ok=False)["error"]
-    assert display.read_text() == base_display and not pending.exists()
-    passed("拒绝禁用档位最后一块屏幕，保持配置与定时器状态")
+    assert initial["active"] == "mobile" and initial["active_label"] == "Built-in eDP-1"
+    assert [item["name"] for item in initial["usable"]] == ["mobile"]
+    assert initial["layout"] == "scrolling" and initial["workspace"]["id"] == 1
+    assert initial["outputs"][0]["vrr"] is True and initial["outputs"][0]["disabled"] is False
+    cycle_mobile = cli("display-cycle")
+    assert cycle_mobile["active"] == "mobile" and cycle_mobile["changed"] is False
+    assert "not usable" in cli("display-switch", "docked-dp1", ok=False)["error"]
+    assert "Unknown display profile" in cli("display-switch", "nonexistent", ok=False)["error"]
+    passed("mobile 拓扑检测、工作区布局读取、单档位 cycle 与非法档位拦截")
 
-    change = visual(*args)
-    assert "mode 2240x1400@60.000 scale 1.25 position 0,10" in display.read_text()
-    assert display_repo.read_text() == base_display and pending.is_file()
-    assert cli("display-status")["outputs"][0]["current"] == mode(60000)
-    cli("display-confirm", change["id"])
-    assert display_repo.read_text() == display.read_text() != base_display
-    kept = cli("display-status")
-    assert kept["can_restore"] and kept.get("pending") is None
-    revert = cli("display-restore", kept["revision"], "--seconds=3")
-    cli("display-confirm", revert["id"])
-    assert display.read_text() == display_repo.read_text() == base_display
-    passed("显示预览、实参验证、确认后同步与恢复上一份")
+    monitors_path.write_text(json.dumps([dp1_on, edp_off]))
+    (tmp / "commands").write_text("")
+    dp1_status = cli("display-status")
+    assert dp1_status["active"] == "docked-dp1"
+    assert [item["name"] for item in dp1_status["usable"]] == ["docked-dp1", "docked-dp1-dual"]
+    cycled = cli("display-cycle")
+    assert (cycled["previous"], cycled["active"], cycled["changed"]) == ("docked-dp1", "docked-dp1-dual", True)
+    assert any('eval require("monitors").cycle()' in line for line in (tmp / "commands").read_text().splitlines())
+    edp_after = next(item for item in cli("display-status")["outputs"] if item["name"] == "eDP-1")
+    assert edp_after["disabled"] is False and edp_after["x"] == 2560
+    switched = cli("display-switch", "docked-dp1")
+    assert (switched["previous"], switched["active"], switched["changed"]) == ("docked-dp1-dual", "docked-dp1", True)
+    assert any('eval require("monitors").apply("docked-dp1")' in line
+               for line in (tmp / "commands").read_text().splitlines())
+    passed("DP-1 拓扑在 docked-dp1 与 docked-dp1-dual 间通过 hyprctl eval 切换")
 
-    change = visual(*args)
-    cli("display-cancel", change["id"])
-    assert display.read_text() == display_repo.read_text() == base_display
-    change = visual(*args)
-    # Wait without polling the status command. Only the independent mock scheduler
-    # can trigger this rollback after the caller has already exited.
-    eventually(lambda: not pending.exists())
-    assert display.read_text() == display_repo.read_text() == base_display
-    assert cli("display-status")["notice"]["message"].startswith("Confirmation timed out")
-    change = visual(*args)
-    expired = json.loads(pending.read_text())
-    expired["deadline"] = time.time() - 1
-    pending.write_text(json.dumps(expired))
-    assert "Confirmation timed out" in cli("display-confirm", change["id"], ok=False)["error"]
-    assert display.read_text() == display_repo.read_text() == base_display
-    passed("取消和脱离调用方的到时定时器均恢复显示")
+    monitors_path.write_text(json.dumps([dp2_on, edp_on | {"x": 2560}]))
+    assert cli("display-status")["active"] == "docked-dp2"
+    assert cli("display-switch", "docked-dp2-external")["active"] == "docked-dp2-external"
+    assert cli("display-cycle")["active"] == "docked-dp2"
+    assert "not usable" in cli("display-switch", "docked-dp1", ok=False)["error"]
+    passed("DP-2 拓扑在 docked-dp2 与 docked-dp2-external 间切换并拒绝跨拓扑档位")
 
-    for file in ("timer-failure", "reload-failure", "reload-ignored", "scale-shifted"):
-        failure = tmp / file
-        failure.touch()
-        visual(*args, ok=False)
-        failure.unlink(missing_ok=True)
-        assert display.read_text() == display_repo.read_text() == base_display and not pending.exists()
-    passed("定时器失败、kanshi 拒绝、合成器未应用均保持或恢复原配置")
+    (tmp / "activeworkspace-failure").touch()
+    degraded = cli("display-status")
+    assert degraded["active"] == "docked-dp2" and degraded["layout"] is None and degraded["workspace"] is None
+    (tmp / "activeworkspace-failure").unlink()
 
-    assert "known mode" in visual("docked-dp2", "DP-2", "on", "144000", "1", "--position=0,0", ok=False)["error"]
-    change = visual("docked-dp2", "DP-2", "on", "200000", "1.1", "--position=0,0")
-    assert "waits for its external display" in change["message"] and "output DP-2 enable scale 1.1" in display.read_text()
-    cli("display-cancel", change["id"])
-    assert display.read_text() == base_display
-    passed("离线 DP 档可保存已知模式，未知刷新率拒绝且原档位完整")
+    monitors_path.write_text(json.dumps([{"name": "HDMI-A-1", "width": 1920, "height": 1080,
+                                          "refreshRate": 60.0, "scale": 1.0, "x": 0, "y": 0,
+                                          "vrr": False, "disabled": False}]))
+    unknown = cli("display-status")
+    assert unknown["active"] is None and unknown["usable"] == []
+    assert "No display profile" in cli("display-cycle", ok=False)["error"]
 
-    change = visual(*args)
-    repo_edit = base_display + "# repo concurrently edited\n"
-    display_repo.write_text(repo_edit)
-    cli("display-confirm", change["id"], ok=False)
-    assert display_repo.read_text() == repo_edit and display.read_text() == base_display
-    display_repo.write_text(base_display)
-    visual(*args)
-    live_edit = display.read_text() + "# live concurrently edited\n"
-    display.write_text(live_edit)
-    eventually(lambda: not pending.exists())
-    assert display.read_text() == live_edit and display_repo.read_text() == base_display
-    assert cli("display-status")["notice"]["error"] and list(state.glob("display-recovery-*.json"))
-    broken = base_display.replace("adaptive_sync", "invalid_directive")
-    display.write_text(broken)
-    display_repo.write_text(broken)
-    assert cli("display-status")["config_error"]
-    cli("display-apply", initial["revision"], *args, ok=False)
-    assert display.read_text() == display_repo.read_text() == broken
-    display.write_text(base_display)
-    display_repo.write_text(base_display)
-    passed("并发实机和仓库保存均被保留，损坏配置无法覆盖")
+    (tmp / "hyprctl-failure").touch()
+    cli("display-status", ok=False)
+    (tmp / "hyprctl-failure").unlink()
+    monitors_path.write_text(json.dumps([edp_on]))
+    passed("未知输出、activeworkspace 降级与 hyprctl 失败均按预期处理")
 
-    outputs_path = tmp / "outputs.json"
-    previous = state / "display-previous.json"
-    commands = tmp / "commands"
-
-    def reload_outputs(outputs):
-        outputs_path.write_text(json.dumps(outputs))
-        subprocess.run([bin_dir / "kanshictl", "reload"], env=env, check=True)
-
-    external = {"modes": [dict(width=2560, height=1440, refresh_rate=200000)]}
-    reload_outputs(output | {"DP-1": external})
-    commands.write_text("")
-    files = display.stat(), display_repo.stat()
-    cycle = cli("display-cycle")
-    assert (cycle["previous"], cycle["active"], cycle["changed"]) == ("docked-dp1", "docked-dp1-dual", True)
-    assert [command for command in commands.read_text().splitlines() if command.startswith("kanshictl switch ")] == [
-        "kanshictl switch docked-dp1-dual",
-    ]
-    status = cli("display-status")
-    assert status["can_restore"] and "pending" not in status
-    assert not pending.exists() and status["active"] == "docked-dp1-dual"
-    assert next(item for item in status["outputs"] if item["name"] == "eDP-1")["logical"]["x"] == 2560
-    assert cli("display-cycle")["active"] == "docked-dp1"
-    assert [path.stat().st_ino for path in (display, display_repo)] == [item.st_ino for item in files]
-    assert display.read_text() == display_repo.read_text() == base_display
-    passed("DP-1 按文件顺序在外接屏和双屏之间循环，跳过缺失的 DP-2，保持两个配置文件")
-
-    cli("display-restore", status["revision"], "--seconds=3")
-    assert cli("display-status")["active"] == "docked-dp1-dual"
-    assert "pending" in cli("display-cycle", ok=False)["error"]
-    eventually(lambda: not pending.exists())
-    assert cli("display-status")["active"] == "docked-dp1"
-    assert cli("display-status")["notice"]["message"].startswith("Confirmation timed out")
-    restore = cli("display-restore", status["revision"], "--seconds=3")
-    cli("display-confirm", restore["id"])
-    assert cli("display-status")["active"] == "docked-dp1-dual"
-    inactive = visual("docked-dp1", "DP-1", "on", "200000", "1.1", "--position=0,0")
-    assert "apply when switching to that profile" in inactive["message"] and cli("display-status")["active"] == "docked-dp1-dual"
-    cli("display-cancel", inactive["id"])
-    edited = visual("docked-dp1-dual", "eDP-1", "on", "60002", "1.25", "--position=2560,0")
-    assert cli("display-status")["active"] == "docked-dp1-dual"
-    cli("display-cancel", edited["id"])
-    assert cli("display-status")["active"] == "docked-dp1-dual"
-    passed("恢复上一份使用原有确认与超时回退，正在预览时挡住快捷键，编辑和取消保留手选档位")
-
-    saved = previous.read_bytes()
-    for marker in ("timer-failure", "switch-failure", "switch-ignored", "scale-shifted"):
-        failure = tmp / marker
-        failure.touch()
-        cli("display-cycle", ok=False)
-        failure.unlink(missing_ok=True)
-        assert cli("display-status")["active"] == "docked-dp1-dual" and not pending.exists()
-        assert previous.read_bytes() == saved and display.read_text() == display_repo.read_text() == base_display
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        changes = list(pool.map(lambda _: cli("display-cycle")["active"], range(2)))
-    assert set(changes) == {"docked-dp1-dual", "docked-dp1"} and cli("display-status")["active"] == "docked-dp1-dual"
-    passed("显示切换串行执行，定时器或后端失败保留原档位和恢复记录")
-
-    reload_outputs(output)
-    assert cli("display-cycle")["changed"] is False and not cli("display-status")["can_restore"]
-    outputs_path.write_text(json.dumps(output | {"DP-3": external}))
-    assert "usable" in cli("display-cycle", ok=False)["error"]
-    outputs_path.write_text(json.dumps({"eDP-1": output["eDP-1"] | {"modes": [mode(50000)]}}))
-    assert "usable" in cli("display-cycle", ok=False)["error"]
-    assert display.read_text() == display_repo.read_text() == base_display and not pending.exists()
-    reload_outputs(output)
-    passed("拔掉外接后只剩内屏，额外连接或无可用模式时拒绝切换")
-
+    # Storage write_if race protection (still used by MIME writes)
     sys.path.insert(0, str(root / "local/lib/mycfg-desktop"))
     from storage import Problem, exchange, write_if
     race = tmp / "race"
     race.write_text("original")
     calls = []
+
     def overlapping_swap(staged, target):
         if not calls:
             target.write_text("other editor")
         calls.append(target)
         return exchange(staged, target)
+
     with patch("storage.exchange", overlapping_swap):
         try:
             write_if(race, "original", "candidate")
@@ -663,149 +585,64 @@ def main(tmp):
             raise AssertionError("last-moment replacement should report a conflict")
     passed("模拟比较后、交换前的竞态，保留抢先落地的修改")
 
-    status = cli("layout-status")
-    assert status["settings"] == {"mode": "tiled", "align": "left", "width": "half",
-                                  "center-single": "off"}
-    assert status["synced"] and not status["manual"] and not status["can_restore"]
-    assert status["file"] == str(layout)
-    assert [option["id"] for option in status["options"]["mode"]] == [
-        "tiled", "floating", "maximized", "fullscreen",
-    ]
-    changed = cli("layout-set", status["revision"], "mode=floating", "align=center",
-                  "width=two-thirds", "center-single=on")
-    assert "niri" in changed["message"]
-    saved = layout.read_text()
-    assert layout_repo.read_text() == saved
-    for line in ('center-focused-column "always"', "always-center-single-column",
-                 "proportion 0.66667", "open-floating true"):
-        assert line in saved
-    current = cli("layout-status")
-    assert current["settings"] == {"mode": "floating", "align": "center",
-                                   "width": "two-thirds", "center-single": "on"}
-    assert current["can_restore"] and not current["manual"]
-    cli("layout-set", current["revision"], "mode=sideways", ok=False)
-    cli("layout-set", current["revision"], "gaps=4", ok=False)
-    cli("layout-set", "stale", "mode=tiled", ok=False)
-    assert layout.read_text() == saved and layout_repo.read_text() == saved
-    cli("layout-restore", current["revision"])
-    assert layout.read_text() == layout_repo.read_text() == base_layout
-    assert cli("layout-status")["settings"]["mode"] == "tiled"
-    passed("窗口布局按 revision 保存四组默认值，校验键值并恢复上一份")
-
-    manual = base_layout.replace('    center-focused-column "never"\n',
-                                 '    center-focused-column "never"\n    gaps 12\n')
-    layout.write_text(manual)
-    layout_repo.write_text(manual)
-    status = cli("layout-status")
-    assert status["manual"] and status["settings"]["mode"] == "tiled"
-    cli("layout-set", status["revision"], "mode=tiled", ok=False)
-    assert layout.read_text() == manual
-    layout.write_text(base_layout)
-    layout_repo.write_text(base_layout)
-    passed("窗口布局的受管块被手改时只读，拒绝覆盖")
-
+    # Read-only Hyprland portal inspector tests
     descriptors = tmp / "portals"
     descriptors.mkdir()
-    portal_descriptors = {}
-    for name, interfaces in {"gtk": ("FileChooser",), "luciole": ("FileChooser",),
-                             "gnome": ("FileChooser", "ScreenCast"),
-                             "niri": ("ScreenCast",), "wlr": ("ScreenCast",)}.items():
+    for name, interfaces in {
+        "gtk": ("FileChooser", "Access", "Notification"),
+        "luciole": ("FileChooser",),
+        "hyprland": ("ScreenCast", "Screenshot", "GlobalShortcuts"),
+    }.items():
         qualified = ";".join(f"org.freedesktop.impl.portal.{item}" for item in interfaces)
-        portal_descriptors[name] = (
+        (descriptors / f"{name}.portal").write_text(
             f"[portal]\nDBusName=org.freedesktop.impl.portal.desktop.{name}\nInterfaces={qualified};\n")
-        (descriptors / f"{name}.portal").write_text(portal_descriptors[name])
-    (tmp / "portal-start").write_text(str(portal.stat().st_mtime_ns // 1000 - 100000000))
     p = cli("portal-status")
-    assert p["casts"] == 1 and p["requests"] and p["sessions"] and p["pending"]
-    screen = next(item for item in p["interfaces"] if item["name"] == "ScreenCast")
-    assert screen["configured"] == "niri;gnome;" and screen["available"] == ["gnome", "niri", "wlr"]
-    assert screen["presets"] == [
-        {"id": "niri-priority", "label": "Niri first, GNOME fallback", "sequence": "niri;gnome;",
-         "missing": [], "available": True},
-        {"id": "gnome-only", "label": "GNOME only", "sequence": "gnome;", "missing": [], "available": True},
-    ]
-    (descriptors / "niri.portal").unlink()
-    missing = next(item for item in cli("portal-status")["interfaces"] if item["name"] == "ScreenCast")
-    assert missing["configured"] == "niri;gnome;" and missing["available"] == ["gnome", "wlr"]
-    assert missing["presets"][0]["available"] is False and missing["presets"][0]["missing"] == ["niri"]
-    cli("portal-set", p["revision"], "ScreenCast", "niri", ok=False)
-    cli("portal-set", p["revision"], "ScreenCast", "niri-priority", ok=False)
-    assert portal.read_text() == base_portal
-    cli("portal-set", p["revision"], "FileChooser", "wlr", ok=False)
-    assert portal.read_text() == base_portal
-    (descriptors / "niri.portal").write_text(portal_descriptors["niri"])
+    assert p["file"] == "xdg-desktop-portal/hyprland-portals.conf"
+    assert p["default"] == "hyprland;gtk;" and p["synced"] is True
+    assert p["running"] is True and p["requests"] is True and p["sessions"] is True
+    by_iface = {item["name"]: item for item in p["interfaces"]}
+    assert by_iface["FileChooser"]["configured"] == "luciole;gtk;"
+    assert by_iface["FileChooser"]["available"] == ["gtk", "luciole"]
+    assert by_iface["ScreenCast"]["configured"] == "hyprland;"
+    assert by_iface["ScreenCast"]["available"] == ["hyprland"]
+    assert by_iface["Screenshot"]["configured"] == "hyprland;"
+    assert by_iface["GlobalShortcuts"]["configured"] == "hyprland;"
+    assert by_iface["Access"]["configured"] == "gtk;"
+    assert by_iface["Notification"]["configured"] == "gtk;"
 
-    cli("portal-set", p["revision"], "ScreenCast", "gnome-only")
-    with_gnome = base_portal.replace("ScreenCast=niri;gnome;", "ScreenCast=gnome;")
-    assert portal.read_text() == portal_repo.read_text() == with_gnome
-    cli("portal-set", cli("portal-status")["revision"], "ScreenCast", "niri-priority")
-    assert portal.read_text() == portal_repo.read_text() == base_portal
-    cli("portal-restore", cli("portal-status")["revision"])
-    assert portal.read_text() == portal_repo.read_text() == with_gnome
-    cli("portal-set", cli("portal-status")["revision"], "ScreenCast", "niri")
-    with_niri = base_portal.replace("ScreenCast=niri;gnome;", "ScreenCast=niri;")
-    assert portal.read_text() == portal_repo.read_text() == with_niri
-    cli("portal-set", cli("portal-status")["revision"], "ScreenCast", "niri-priority")
-    assert portal.read_text() == portal_repo.read_text() == base_portal
-    passed("ScreenCast 预设保留完整顺序，gnome-only 后回到 niri;gnome;，旧 niri; 也可恢复预设")
-
-    cli("portal-set", p["revision"], "ScreenCast", "gnome")
-    assert portal.read_text() == portal_repo.read_text() == with_gnome
-    cli("portal-restore", cli("portal-status")["revision"])
-    assert portal.read_text() == portal_repo.read_text() == base_portal
-    assert "Portal frontend" in cli("portal-set", p["revision"], "ScreenCast", "wlr")["message"]
-    p = cli("portal-status")
-    with_wlr = base_portal.replace("ScreenCast=niri;gnome;", "ScreenCast=wlr;")
-    assert portal.read_text() == portal_repo.read_text() == with_wlr
-    cli("portal-set", p["revision"], "FileChooser", "gnome")
-    assert portal.read_text() == with_wlr.replace("FileChooser=luciole;gtk;", "FileChooser=gnome;")
-    cli("portal-restore", cli("portal-status")["revision"])
-    assert portal.read_text() == portal_repo.read_text() == with_wlr
-    (tmp / "portal-start").write_text(str(time.time_ns() // 1000 + 100000000))
-    restarted = cli("portal-status")
-    assert restarted["restart_since_save"] and not restarted["pending"]
-    assert "systemctl " not in (tmp / "commands").read_text()
     (tmp / "portal-stopped").touch()
     stopped = cli("portal-status")
-    assert stopped["running"] is False and stopped["restart_since_save"] is False and stopped["requests"] is None
-    passed("Portal 两个接口独立、回退保留其他键、活动共享时只保存待生效")
+    assert stopped["running"] is False and stopped["requests"] is None and stopped["sessions"] is None
+    (tmp / "portal-stopped").unlink()
 
-    interrupted = state / "portal-pending.json"
-    partial = with_wlr.replace("FileChooser=luciole;gtk;", "FileChooser=gnome;")
-    interrupted.write_text(json.dumps({"repo": str(repo), "before": with_wlr, "after": partial}))
-    portal.write_text(partial)
-    other = with_wlr + "# user changed portal during save\n"
-    portal_repo.write_text(other)
-    assert "concurrent changes were kept" in cli("portal-status")["notice"]
-    assert portal.read_text() == with_wlr and portal_repo.read_text() == other and not interrupted.exists()
-    broken_portal = with_wlr + "[preferred]\n"
-    portal.write_text(broken_portal)
-    portal_repo.write_text(broken_portal)
-    cli("portal-set", p["revision"], "FileChooser", "gnome", ok=False)
-    assert portal.read_text() == portal_repo.read_text() == broken_portal
-    portal.write_text(with_wlr)
-    portal_repo.write_text(with_wlr)
-    passed("恢复中断的 Portal 写入并保留并发编辑，损坏配置无法覆盖")
+    portal.write_text(base_portal + "# drift\n")
+    assert cli("portal-status")["synced"] is False
+    portal.write_text("[other]\nfoo=bar\n")
+    assert "[preferred]" in cli("portal-status", ok=False)["error"]
+    portal.write_text(base_portal)
+    passed("只读 Hyprland Portal 检查覆盖路由、已装提供者、运行状态与漂移校验")
 
+    # Full MIME tests (preserved intact for install.sh)
     mime_defaults(tmp, home, env, cli)
 
+    # Maintenance checks
     checks = {check["name"]: check for check in cli("maintenance")["checks"]}
     assert checks["Workspace"]["state"] == "ok" and str(repo) in checks["Workspace"]["text"]
     assert all(check["state"] == "ok" for check in checks.values())
     (repo / "packages/official.txt").write_text("example-missing\n")
     (repo / "migrations/001-example.sh").write_text("exit 99\n")
-    display.write_text(base_display + "# drift\n")
-    layout.write_text(base_layout + "# drift\n")
+    monitors_live.write_text(base_monitors + "-- drift\n")
+    portal.write_text(base_portal + "# drift\n")
     checks = {check["name"]: check for check in cli("maintenance")["checks"]}
     assert checks["Workspace"]["state"] == "ok"
     assert all(checks[name]["state"] == "attention" for name in (
-        "Sync check", "Packages", "Migrations", "kanshi/config", "niri/mycfg-layout.kdl"))
+        "Sync check", "Packages", "Migrations", "hypr/monitors.lua", "xdg-desktop-portal/hyprland-portals.conf"))
     assert "example-missing" in checks["Packages"]["text"] and "001-example.sh" in checks["Migrations"]["text"]
-    assert "+# drift" in checks["kanshi/config"]["text"]
-    assert "+# drift" in checks["niri/mycfg-layout.kdl"]["text"]
+    assert "+-- drift" in checks["hypr/monitors.lua"]["text"]
+    assert "+# drift" in checks["xdg-desktop-portal/hyprland-portals.conf"]["text"]
     (tmp / "pacman-failure").touch()
     assert {check["name"]: check for check in cli("maintenance")["checks"]}["Packages"]["state"] == "error"
-    passed("维护复用既有检查，区分缺包、漂移、待迁移和工具错误")
+    passed("维护复用既有检查，区分缺包、Hyprland 配置漂移、待迁移和工具错误")
 
 
 with tempfile.TemporaryDirectory(prefix="mycfg-desktop-test.") as directory:

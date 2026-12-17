@@ -44,7 +44,7 @@ return {
         group = vim.api.nvim_create_augroup("UserLspConfig", { clear = true }),
         callback = function(ev)
           local bmap = function(mode, lhs, rhs, desc)
-            vim.keymap.set(mode, lhs, rhs, { buffer = ev.buf, silent = true, desc = desc })
+            vim.keymap.set(mode, lhs, rhs, { buf = ev.buf, silent = true, desc = desc })
           end
           bmap("n", "gd", vim.lsp.buf.definition, "Go to definition")
           bmap("n", "gr", vim.lsp.buf.references, "References")
@@ -55,11 +55,14 @@ return {
           bmap("n", "<leader>ca", vim.lsp.buf.code_action, "Code action")
           bmap("n", "<leader>cl", vim.lsp.codelens.run, "Code lens")
           bmap("i", "<C-k>", vim.lsp.buf.signature_help, "Signature help")
+          local open_diag_float = function(_, bufnr)
+            vim.diagnostic.open_float({ bufnr = bufnr, scope = "cursor", focus = false })
+          end
           bmap("n", "[g", function()
-            vim.diagnostic.jump({ count = -1, float = true })
+            vim.diagnostic.jump({ count = -1, on_jump = open_diag_float })
           end, "Prev diagnostic")
           bmap("n", "]g", function()
-            vim.diagnostic.jump({ count = 1, float = true })
+            vim.diagnostic.jump({ count = 1, on_jump = open_diag_float })
           end, "Next diagnostic")
           bmap("n", "<space>a", vim.diagnostic.setloclist, "Diagnostics to loclist")
         end,

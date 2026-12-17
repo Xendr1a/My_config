@@ -15,13 +15,39 @@ local profiles = {
 local currentProfile = nil
 local running = false
 
+local function detectProfile(monitors)
+    if type(monitors) ~= "table" then return nil end
+    local byName = {}
+    for _, mon in ipairs(monitors) do
+        if type(mon) == "table" and type(mon.name) == "string" then
+            byName[mon.name] = mon
+        end
+    end
+    local function enabled(name)
+        local mon = byName[name]
+        return mon ~= nil and mon.disabled ~= true
+    end
+    if byName["DP-1"] then
+        if not enabled("DP-1") then return nil end
+        return enabled("eDP-1") and "docked-dp1-dual" or "docked-dp1"
+    elseif byName["DP-2"] then
+        if not enabled("DP-2") then return nil end
+        return enabled("eDP-1") and "docked-dp2" or "docked-dp2-external"
+    elseif enabled("eDP-1") then
+        return "mobile"
+    end
+    return nil
+end
+
 function update()
     if running then return end
-    running = noctalia.runAsync({ "env", "LC_ALL=C", "kanshictl", "status" }, function(result)
+    running = noctalia.runAsync({ "hyprctl", "monitors", "all", "-j" }, function(result)
         running = false
-        local profile = result.exitCode == 0 and not result.timedOut
-            and result.stdout:match("^Current profile: ([%w_-]+)%s*$")
-            or nil
+        local profile = nil
+        if result.exitCode == 0 and not result.timedOut and type(result.stdout) == "string" then
+            local parsed = noctalia.json.decode(result.stdout)
+            profile = detectProfile(parsed)
+        end
         if profile == currentProfile then return end
         currentProfile = profile
         barWidget.setTooltip(tooltip .. (profiles[profile] or profile or "unknown"))

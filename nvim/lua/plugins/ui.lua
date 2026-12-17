@@ -103,6 +103,10 @@ return {
         backend = "cmp",
       },
       lsp = {
+        -- Disable automatic signature help popup (large docstrings block editor; manual <C-k> still works)
+        signature = {
+          enabled = false,
+        },
         override = {
           ["vim.lsp.util.convert_input_to_markdown_lines"] = true,
           ["vim.lsp.util.stylize_markdown"] = true,

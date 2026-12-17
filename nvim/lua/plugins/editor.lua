@@ -100,7 +100,8 @@ return {
   -- Inline color preview (#58a6ff, rgb(), hsl(), etc.)
   {
     "brenoprata10/nvim-highlight-colors",
-    event = { "BufReadPost", "BufNewFile" },
+    -- Load after filetype detection so exclude_filetypes takes effect on initial open
+    event = { "FileType", "VeryLazy" },
     opts = {
       render = "virtual",
       virtual_symbol = "●",
@@ -111,7 +112,22 @@ return {
       enable_hsl = true,
       enable_named_colors = false,
       enable_tailwind = false,
+      -- Avoid misinterpreting 0xRRGGBB addresses/bitmasks as RGB hex colors
+      exclude_filetypes = { "python", "c", "cpp", "asm", "rust", "go" },
     },
+    config = function(_, opts)
+      require("nvim-highlight-colors").setup(opts)
+      -- Upstream skips clear_highlights on excluded filetypes; clean up if ft switches later
+      vim.api.nvim_create_autocmd("FileType", {
+        pattern = opts.exclude_filetypes,
+        callback = function(args)
+          local ns = vim.api.nvim_get_namespaces()["nvim-highlight-colors"]
+          if ns then
+            vim.api.nvim_buf_clear_namespace(args.buf, ns, 0, -1)
+          end
+        end,
+      })
+    end,
   },
 
   -- Markdown preview in browser

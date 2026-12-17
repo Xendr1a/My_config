@@ -11,8 +11,8 @@ import subprocess
 import tempfile
 
 
-DISPLAY = "kanshi/config"
-PORTAL = "xdg-desktop-portal/niri-portals.conf"
+DISPLAY = "hypr/monitors.lua"
+PORTAL = "xdg-desktop-portal/hyprland-portals.conf"
 CONFIG_LIMIT = 512 * 1024
 
 

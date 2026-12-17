@@ -1,3 +1,38 @@
+# 登录即进 tmux。必须放在 p10k instant prompt 之前：
+# instant prompt 会重定向 fd 0/1/2 且到 zshrc 末尾才恢复，放在后面 attach 必然失败。
+# 终端总是进 TS2K；只有当 TS2K 已被别的终端占用时，才开独立视图（session group）：
+# 同一 group 内窗口列表共享、当前窗口各自独立，多个终端互不干扰。
+# exec 让 tmux 取代 shell：退出 tmux 即退出终端，不会落回 zsh；
+# 视图客户端断开时由 destroy-unattached 自毁，不残留、不越堆越多。
+# Orca 的终端面板不自动 attach：它的 PTY 是登录 shell，exec tmux 后会和主终端
+# 共用 TS2K，还会让 Orca 等 shell-ready 超时才把启动命令敲进去。Orca 里要 tmux 手动敲。
+if [[ -z "$TMUX" && "$TERM_PROGRAM" != "Orca" && -o interactive && -t 0 && -t 1 && -n "$TERM" && "$TERM" != "dumb" ]]; then
+    if ! tmux has-session -t '=TS2K' 2>/dev/null; then
+        exec tmux new-session -A -s TS2K
+    fi
+
+    # TS2K 没人占用：优先回到主会话（等同开机首个终端）
+    if [[ "$(tmux display -p -t TS2K '#{session_attached}' 2>/dev/null)" == 0 ]]; then
+        exec tmux attach -t '=TS2K'
+    fi
+
+    # TS2K 已被占用：占用编号最小的空闲视图
+    for i in {1..9}; do
+        s="view$i"
+        tmux has-session -t "=$s" 2>/dev/null ||
+            tmux new-session -d -t '=TS2K' -s "$s" 2>/dev/null
+        if [[ "$(tmux display -p -t "$s" '#{session_attached}' 2>/dev/null)" == 0 ]]; then
+            # 该 client 断开后视图会话自动销毁（视图只在这个终端存活期间存在）
+            tmux set-hook -t "$s" client-attached \
+                "set-option -t $s destroy-unattached on" 2>/dev/null
+            exec tmux attach -t "=$s"
+        fi
+    done
+
+    # 视图全部占满：退回主会话；若 TS2K 恰好刚消失则直接重建
+    exec tmux new-session -A -s TS2K
+fi
+
 # 提示符、补全、插件只在真的有终端时加载。工具用管道跑 `zsh -i -c` 时没有控制终端，
 # job control 开不起来：powerlevel10k 的 gitstatus 在 `setopt monitor` 处失败，
 # 先打印 can't change option: monitor，再打印 gitstatus failed to initialize，
@@ -13,13 +48,6 @@ case ":$PATH:" in
 esac
 export EDITOR="nvim"
 export VISUAL="nvim"
-
-# Dragon Mist：ls 配色（24-bit），只给目录/链接/可执行/压缩包/媒体上色
-export LS_COLORS='rs=0:fi=38;2;197;201;197:di=38;2;159;185;197:ln=38;2;162;185;183:pi=38;2;207;189;149:so=38;2;184;168;186:do=38;2;184;168;186:bd=38;2;207;189;149:cd=38;2;207;189;149:or=38;2;205;135;129:mi=38;2;205;135;129:su=38;2;205;135;129:sg=38;2;205;135;129:ca=38;2;205;135;129:tw=38;2;157;182;154:ow=38;2;159;185;197:st=38;2;159;185;197:ex=38;2;157;182;154:*.tar=38;2;207;189;149:*.tgz=38;2;207;189;149:*.zip=38;2;207;189;149:*.7z=38;2;207;189;149:*.rar=38;2;207;189;149:*.gz=38;2;207;189;149:*.xz=38;2;207;189;149:*.zst=38;2;207;189;149:*.deb=38;2;207;189;149:*.rpm=38;2;207;189;149:*.jar=38;2;207;189;149:*.png=38;2;184;168;186:*.jpg=38;2;184;168;186:*.jpeg=38;2;184;168;186:*.gif=38;2;184;168;186:*.webp=38;2;184;168;186:*.svg=38;2;184;168;186:*.mp3=38;2;184;168;186:*.flac=38;2;184;168;186:*.wav=38;2;184;168;186:*.ogg=38;2;184;168;186:*.mp4=38;2;184;168;186:*.mkv=38;2;184;168;186:*.webm=38;2;184;168;186:*.mov=38;2;184;168;186:*.pdf=38;2;198;160;138'
-
-# fzf：低对比配色，bg 用终端默认底色
-export FZF_DEFAULT_OPTS='--color=fg:#c5c9c5,fg+:#d7dbd5,bg:-1,bg+:#2c2a27,hl:#cfbd95,hl+:#ddcda6,info:#9aa19a,prompt:#9fb9c5,pointer:#9fb9c5,marker:#9db69a,spinner:#9fb9c5,header:#9aa19a,border:#3a3834'
-
 # 与 environment.d/qt-theme.conf 一致；覆盖旧会话继承的 qt5ct。
 export QT_QPA_PLATFORMTHEME=qt6ct
 
@@ -33,10 +61,6 @@ __proxy_bypass=(localhost 127.0.0.1 ::1 "${(@s:,:)no_proxy}" "${(@s:,:)NO_PROXY}
 export no_proxy="${(j:,:)${(@)__proxy_bypass:#}}"
 export NO_PROXY="$no_proxy"
 unset __proxy_bypass
-
-# 登录进 tmux 由 alacritty 的 [terminal.shell] 负责（见 ~/.config/alacritty/alacritty.toml），
-# 这里不再 attach：p10k instant prompt 会接管 stdin，放在 zshrc 里必报
-# "open terminal failed: not a terminal"。
 
 if (( __have_tty )); then
     # Enable Powerlevel10k instant prompt
@@ -60,27 +84,6 @@ if (( __have_tty )); then
         zsh-autosuggestions
         zsh-syntax-highlighting
     )
-
-    # Dragon Mist：自动建议与语法高亮保持同一套低对比色
-    ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=#7a817b'
-    typeset -gA ZSH_HIGHLIGHT_STYLES
-    ZSH_HIGHLIGHT_STYLES[command]='fg=#9fb9c5'
-    ZSH_HIGHLIGHT_STYLES[builtin]='fg=#9fb9c5'
-    ZSH_HIGHLIGHT_STYLES[alias]='fg=#9db69a'
-    ZSH_HIGHLIGHT_STYLES[function]='fg=#9db69a'
-    ZSH_HIGHLIGHT_STYLES[hashed-command]='fg=#9db69a'
-    ZSH_HIGHLIGHT_STYLES[path]='fg=#c5c9c5'
-    ZSH_HIGHLIGHT_STYLES[globbing]='fg=#cfbd95'
-    ZSH_HIGHLIGHT_STYLES[history-expansion]='fg=#cfbd95'
-    ZSH_HIGHLIGHT_STYLES[comment]='fg=#7a817b'
-    ZSH_HIGHLIGHT_STYLES[single-quoted-argument]='fg=#9db69a'
-    ZSH_HIGHLIGHT_STYLES[double-quoted-argument]='fg=#9db69a'
-    ZSH_HIGHLIGHT_STYLES[dollar-quoted-argument]='fg=#9db69a'
-    ZSH_HIGHLIGHT_STYLES[redirection]='fg=#b8a8ba'
-    ZSH_HIGHLIGHT_STYLES[assign]='fg=#9ca6bb'
-    ZSH_HIGHLIGHT_STYLES[precommand]='fg=#b8a8ba'
-    ZSH_HIGHLIGHT_STYLES[commandseparator]='fg=#9aa19a'
-    ZSH_HIGHLIGHT_STYLES[unknown-token]='fg=#cd8781'
 
     source $ZSH/oh-my-zsh.sh
 

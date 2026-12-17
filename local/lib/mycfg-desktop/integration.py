@@ -1,23 +1,20 @@
 import configparser
-import json
 import os
 from pathlib import Path
 import re
 from shutil import which
 
-from storage import DISPLAY, PORTAL, Problem, diff, paired, read, revision, run, save_pair, write_if
-from layout import LAYOUT
+from storage import DISPLAY, PORTAL, Problem, diff, paired, read, revision, run, write_if
 
 
-PORTAL_PREVIOUS = "portal-previous.json"
-PORTAL_PENDING = "portal-pending.json"
-PORTAL_INTERFACES = ("FileChooser", "ScreenCast")
-PORTAL_PRESETS = {
-    "ScreenCast": (
-        {"id": "niri-priority", "label": "Niri first, GNOME fallback", "order": ("niri", "gnome")},
-        {"id": "gnome-only", "label": "GNOME only", "order": ("gnome",)},
-    ),
-}
+PORTAL_INTERFACES = (
+    "FileChooser",
+    "ScreenCast",
+    "Screenshot",
+    "GlobalShortcuts",
+    "Access",
+    "Notification",
+)
 PREFIX = "org.freedesktop.impl.portal."
 PORTAL_BUS = "org.freedesktop.portal.Desktop"
 PORTAL_PATH = "/org/freedesktop/portal/desktop"
@@ -124,48 +121,11 @@ def available_portals():
 def configured_portal(text):
     parsed = ini(text)
     if not parsed.has_section("preferred"):
-        raise Problem("niri-portals.conf has no [preferred] section")
+        raise Problem("hyprland-portals.conf has no [preferred] section")
     return parsed["preferred"]
 
 
-def portal_presets(interface, providers):
-    presets = []
-    for preset in PORTAL_PRESETS.get(interface, ()):
-        missing = [backend for backend in preset["order"] if backend not in providers[interface]]
-        presets.append({
-            "id": preset["id"], "label": preset["label"],
-            "sequence": ";".join(preset["order"]) + ";",
-            "missing": missing, "available": not missing,
-        })
-    return presets
-
-
-def settle_portal(workspace):
-    record = workspace.load(PORTAL_PENDING)
-    if record is None:
-        return None
-    if record["repo"] != str(workspace.repo):
-        raise Problem(f"An unfinished Portal change came from another My_config checkout ({record['repo']}); "
-                      "use that checkout or set MYCONFIG_REPO; the current checkout was not changed")
-    live, source, current, repo = paired(workspace, PORTAL)
-    before, after = record["before"], record["after"]
-    notice = None
-    if current == repo == after:
-        workspace.save(PORTAL_PREVIOUS, {
-            "repo": record["repo"], "before": before, "after": revision(after),
-        })
-    else:
-        for path, contents in ((live, current), (source, repo)):
-            if contents == after:
-                write_if(path, after, before)
-        notice = "Cleaned up the unfinished Portal change"
-        if any(contents not in (before, after) for contents in (current, repo)):
-            notice += "; concurrent changes were kept, review them in Maintenance"
-    (workspace.state / PORTAL_PENDING).unlink()
-    return notice
-
-
-def portal_runtime(saved_ns):
+def portal_runtime():
     def bus(*args):
         return run("busctl", "--user", "--no-pager", "--auto-start=no", "--timeout=1s",
                    *args, timeout=1.5).stdout.strip()
@@ -173,16 +133,11 @@ def portal_runtime(saved_ns):
     def daemon(method, name):
         return bus("call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", method, "s", name)
 
-    result = {"running": None, "restart_since_save": None, "requests": None, "sessions": None, "casts": None}
-    try:
-        casts = json.loads(run("niri", "msg", "--json", "casts", timeout=2).stdout)
-        result["casts"] = len(casts) if isinstance(casts, list) else None
-    except (Problem, ValueError):
-        pass
+    result = {"running": None, "requests": None, "sessions": None}
     try:
         present = daemon("NameHasOwner", PORTAL_BUS)
         if present == "b false":
-            return result | {"running": False, "restart_since_save": False}
+            return result | {"running": False}
         match = re.fullmatch(r's "(:[0-9]+\.[0-9]+)"', daemon("GetNameOwner", PORTAL_BUS))
         if not match:
             return result
@@ -194,91 +149,31 @@ def portal_runtime(saved_ns):
             result["sessions"] = any(path.startswith(PORTAL_PATH + "/session/") for path in paths)
         except Problem:
             pass
-
-        pid = daemon("GetConnectionUnixProcessID", owner)
-        unit = bus("get-property", "org.freedesktop.systemd1",
-                   "/org/freedesktop/systemd1/unit/xdg_2ddesktop_2dportal_2eservice",
-                   "org.freedesktop.systemd1.Service", "ExecMainPID", "ExecMainStartTimestamp").splitlines()
-        started = next((line[2:] for line in unit if line.startswith("t ")), "0")
-        if pid.startswith("u ") and pid in unit and int(started):
-            result["restart_since_save"] = int(started) * 1000 >= saved_ns
     except (Problem, ValueError):
-        pass  # These observations may be unavailable or stale. Saving always defers activation.
+        pass
     return result
 
 
 def portal_status(workspace):
     providers, errors = available_portals()
-    with workspace.locked():
-        notice = settle_portal(workspace)
-        live, _, current, repo = paired(workspace, PORTAL)
-        chosen = configured_portal(current)
-        previous = workspace.load(PORTAL_PREVIOUS)
-        saved_ns = live.stat().st_mtime_ns
-    current_revision = revision(current)
-    saved_by_panel = bool(previous and previous["repo"] == str(workspace.repo)
-                          and previous["after"] == current_revision)
-    runtime = portal_runtime(saved_ns)
-    restarted = runtime["restart_since_save"]
+    _, _, current, repo = paired(workspace, PORTAL)
+    chosen = configured_portal(current)
+    runtime = portal_runtime()
     return {
+        "file": PORTAL,
         "interfaces": [
-            {"name": interface, "configured": chosen.get(PREFIX + interface, ""),
-             "available": providers[interface],
-             "presets": portal_presets(interface, providers)}
+            {
+                "name": interface,
+                "configured": chosen.get(PREFIX + interface, ""),
+                "available": providers[interface],
+            }
             for interface in PORTAL_INTERFACES
         ],
         "default": chosen.get("default", ""),
-        "revision": current_revision, "synced": current == repo,
-        "can_restore": saved_by_panel and current == repo,
-        "pending": restarted is False or (restarted is None and saved_by_panel),
-        "notice": notice,
+        "synced": current == repo,
         "provider_errors": errors,
         **runtime,
     }
-
-
-def portal_change(workspace, args, restore=False):
-    with workspace.locked():
-        settle_portal(workspace)
-        live, source, before, _ = paired(workspace, PORTAL, args.revision)
-        configured_portal(before)
-        if restore:
-            previous = workspace.load(PORTAL_PREVIOUS)
-            if not previous or previous["repo"] != str(workspace.repo) or previous["after"] != args.revision:
-                raise Problem("No Portal version can be safely restored for this revision")
-            after = previous["before"]
-            configured_portal(after)
-        else:
-            providers, _ = available_portals()
-            preset = next((item for item in portal_presets(args.interface, providers)
-                           if item["id"] == args.backend), None)
-            if preset is not None:
-                if preset["missing"]:
-                    raise Problem(
-                        f"{', '.join(preset['missing'])} is not installed or does not provide {args.interface}; cannot choose {preset['label']}")
-                sequence = preset["sequence"]
-            else:
-                if args.backend not in providers[args.interface]:
-                    raise Problem(f"{args.backend} is not installed or does not provide {args.interface}")
-                sequence = args.backend + ";"
-            after = set_key(before, "preferred", PREFIX + args.interface, sequence)
-        if after == before:
-            raise Problem("Portal routing did not change")
-        workspace.save(PORTAL_PENDING, {
-            "repo": str(workspace.repo), "before": before, "after": after,
-        })
-        try:
-            save_pair(live, source, before, after)
-        except (OSError, ValueError, Problem) as error:
-            try:
-                settle_portal(workspace)
-            except (OSError, ValueError, Problem) as recovery:
-                raise Problem(f"{error}; recovery record: {workspace.state / PORTAL_PENDING}; {recovery}") from error
-            raise
-        notice = settle_portal(workspace)
-        if notice:
-            raise Problem(notice)
-        return {"pending": True, "message": "Saved; the Portal frontend picks it up on its next start. Verify it in the app."}
 
 
 def mime_keys(mime):
@@ -543,7 +438,7 @@ def maintenance(workspace):
             result.append(dict(name=label, state=state, code=code, text=text))
         except Problem as error:
             result.append(dict(name=label, state="error", text=str(error)))
-    for name in (DISPLAY, PORTAL, LAYOUT):
+    for name in (DISPLAY, PORTAL):
         try:
             _, _, live, source = paired(workspace, name)
             if live != source:

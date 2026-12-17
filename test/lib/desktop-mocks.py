@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""A private fake display session and a one-shot scheduler for the CLI tests."""
+"""A private fake Hyprland/D-Bus/pacman/Noctalia environment for CLI tests."""
 import json
 import os
 from pathlib import Path
-import subprocess
+import re
 import sys
-import time
 import tomllib
 
 sys.dont_write_bytecode = True
@@ -13,91 +12,103 @@ fixture = Path(os.environ["MYCFG_DESKTOP_FIXTURE"])
 name = Path(sys.argv[0]).name
 args = sys.argv[1:]
 
-if name == "systemd-run" and args[:1] == ["wait"]:
-    time.sleep(int(args[1]))
-    sys.exit(subprocess.call(args[2:]))
-
 with (fixture / "commands").open("a") as stream:
     print(name, *args, file=stream)
 
-if name == "systemd-run":
-    if (fixture / "timer-failure").exists():
-        sys.exit("timer rejected")
-    limit = next(arg.split("=", 1)[1][:-1] for arg in args if arg.startswith("--on-active="))
-    options, command = args[:args.index("--")], args[args.index("--") + 1:]
-    env = dict(os.environ)
-    for option in options:
-        if option.startswith("--setenv="):
-            key, value = option.removeprefix("--setenv=").split("=", 1)
-            env[key] = value
-    with (fixture / "timer.log").open("a") as stream:
-        subprocess.Popen([sys.executable, __file__, "wait", limit, *command], env=env,
-                         stdin=subprocess.DEVNULL, stdout=stream, stderr=stream, start_new_session=True)
-elif name == "niri":
-    if args == ["msg", "--json", "outputs"]:
-        print((fixture / "outputs.json").read_text())
-    elif args == ["msg", "--json", "casts"]:
-        print('[{"session_id":1}]')
+
+def apply_hypr_profile(monitors, profile):
+    by_name = {item["name"]: item for item in monitors}
+    if profile == "mobile":
+        if "eDP-1" in by_name:
+            by_name["eDP-1"].update(disabled=False, x=0, y=0, scale=1.25, vrr=True)
+    elif profile == "docked-dp1":
+        if "DP-1" in by_name:
+            by_name["DP-1"].update(disabled=False, x=0, y=0, scale=1.0, vrr=False)
+        if "eDP-1" in by_name:
+            by_name["eDP-1"].update(disabled=True)
+    elif profile == "docked-dp1-dual":
+        if "DP-1" in by_name:
+            by_name["DP-1"].update(disabled=False, x=0, y=0, scale=1.0, vrr=False)
+        if "eDP-1" in by_name:
+            by_name["eDP-1"].update(disabled=False, x=2560, y=0, scale=1.25, vrr=True)
+    elif profile == "docked-dp2":
+        if "DP-2" in by_name:
+            by_name["DP-2"].update(disabled=False, x=0, y=0, scale=1.0, vrr=False)
+        if "eDP-1" in by_name:
+            by_name["eDP-1"].update(disabled=False, x=2560, y=0, scale=1.25, vrr=True)
+    elif profile == "docked-dp2-external":
+        if "DP-2" in by_name:
+            by_name["DP-2"].update(disabled=False, x=0, y=0, scale=1.0, vrr=False)
+        if "eDP-1" in by_name:
+            by_name["eDP-1"].update(disabled=True)
     else:
-        sys.exit("unexpected niri request")
-elif name == "kanshictl":
-    state = fixture / "outputs.json"
-    outputs = json.loads(state.read_text())
-    active_file = fixture / "kanshi-active"
-    if args == ["status"]:
-        print("Current profile:", active_file.read_text() if active_file.exists() else "mobile")
-    elif args == ["reload"] or (len(args) == 2 and args[0] == "switch"):
-        action = args[0]
-        failure = fixture / f"{action}-failure"
-        if failure.exists():
-            failure.unlink()
-            sys.exit(f"{action} rejected")
-        ignored = fixture / f"{action}-ignored"
-        if ignored.exists():
-            ignored.unlink()
-            sys.exit(0)
-        shifted = fixture / "scale-shifted"
-        shift = 1 / 120 if shifted.exists() else 0
-        shifted.unlink(missing_ok=True)
-        sys.path.insert(0, str(Path.home() / ".local/lib/mycfg-desktop"))
-        from kanshi_config import KanshiConfig, logical_scale
-        config = KanshiConfig((Path.home() / ".config/kanshi/config").read_text())
-        matches = config.matching(outputs)
-        active = next(iter(matches), None) if action == "reload" else args[1]
-        if active not in matches:
-            sys.exit("profile does not match connected outputs")
-        for name, output in outputs.items():
-            value = config.effective(active, name)
-            output["current_mode"] = None
-            if value["enabled"]:
-                output["current_mode"] = next(index for index, entry in enumerate(output["modes"])
-                                              if entry["refresh_rate"] == value["refresh"])
-            output["logical"] = {"x": value["x"], "y": value["y"], "scale": logical_scale(value["scale"]) + shift,
-                                 "transform": "Normal"} if value["enabled"] else None
-            if value["vrr"] is not None:
-                output["vrr_enabled"] = value["vrr"] and value["enabled"]
+        sys.exit(f"unknown profile {profile}")
+
+
+def detect_hypr_profile(monitors):
+    by_name = {item["name"]: item for item in monitors}
+
+    def enabled(key):
+        return key in by_name and not by_name[key].get("disabled", False)
+
+    if "DP-1" in by_name:
+        return "docked-dp1-dual" if enabled("eDP-1") else "docked-dp1"
+    if "DP-2" in by_name:
+        return "docked-dp2" if enabled("eDP-1") else "docked-dp2-external"
+    return "mobile"
+
+
+if name == "hyprctl":
+    if (fixture / "hyprctl-failure").exists():
+        sys.exit("hyprland socket unavailable")
+    state = fixture / "monitors.json"
+    if args == ["monitors", "all", "-j"]:
+        print(state.read_text())
+    elif args == ["activeworkspace", "-j"]:
+        if (fixture / "activeworkspace-failure").exists():
+            sys.exit("activeworkspace unavailable")
+        ws_path = fixture / "activeworkspace.json"
+        if ws_path.exists():
+            print(ws_path.read_text())
+        else:
+            print(json.dumps({"id": 1, "name": "1", "monitor": "eDP-1", "tiledLayout": "scrolling"}))
+    elif len(args) == 2 and args[0] == "eval":
+        if (fixture / "eval-failure").exists():
+            sys.exit("eval rejected")
+        expr = args[1]
+        monitors = json.loads(state.read_text())
+        if expr == 'require("monitors").cycle()':
+            by_name = {item["name"]: item for item in monitors}
+            if "DP-1" in by_name:
+                candidates = ("docked-dp1", "docked-dp1-dual")
+            elif "DP-2" in by_name:
+                candidates = ("docked-dp2", "docked-dp2-external")
+            else:
+                candidates = ("mobile",)
+            current = detect_hypr_profile(monitors)
+            target = candidates[(candidates.index(current) + 1) % len(candidates)] if current in candidates else candidates[0]
+            apply_hypr_profile(monitors, target)
+        elif match := re.fullmatch(r'require\("monitors"\)\.apply\("([a-z0-9-]+)"\)', expr):
+            apply_hypr_profile(monitors, match[1])
+        else:
+            sys.exit(f"unexpected hyprctl eval: {expr}")
         staged = state.with_suffix(".next")
-        staged.write_text(json.dumps(outputs))
+        staged.write_text(json.dumps(monitors))
         staged.replace(state)
-        active_file.write_text(active)
+        print("ok")
     else:
-        sys.exit("unexpected kanshi request")
+        sys.exit(f"unexpected hyprctl request: {args}")
 elif name == "busctl":
     if "NameHasOwner" in args:
         print("b false" if (fixture / "portal-stopped").exists() else "b true")
     elif "GetNameOwner" in args:
         print('s ":1.4"')
-    elif "GetConnectionUnixProcessID" in args:
-        print("u 2010")
     elif "tree" in args:
         assert args[-1] == ":1.4" and "--auto-start=no" in args
         print("/org/freedesktop/portal/desktop/request/1_9/chooser")
         print("/org/freedesktop/portal/desktop/session/1_5/cast")
-    elif "get-property" in args:
-        print("u 2010")
-        print("t", (fixture / "portal-start").read_text())
     else:
-        sys.exit("unexpected D-Bus request")
+        sys.exit(f"unexpected D-Bus request: {args}")
 elif name == "pacman":
     if (fixture / "pacman-failure").exists():
         sys.exit("database unavailable")

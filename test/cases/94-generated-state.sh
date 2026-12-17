@@ -29,6 +29,7 @@ kitty/themes/noctalia.conf	~/.config/kitty/themes/noctalia.conf	user	generated k
 EOF
 
 awk -F '\t' '
+  $1 == "hypr/noctalia.lua" { hypr = $5 }
   $1 == "niri/noctalia.kdl" { niri = $5 }
   $1 == "alacritty/themes/noctalia.toml" { alacritty = $5 }
   $1 == "kitty/kitty.conf" && $2 == "~/.config/kitty/kitty.conf" && $3 == "user" && $5 == "" { kitty_config = 1 }
@@ -36,7 +37,7 @@ awk -F '\t' '
   $2 ~ /^~\/\.config\/foot(\/|$)/ { foot = 1 }
   $1 == "autostart/com.pylogmon.Manggo.desktop" { autostart = $5 }
   $1 == "alacritty/" { directory = 1 }
-  END { exit !(niri == "state" && alacritty == "state" && kitty_config &&
+  END { exit !(hypr == "state" && niri == "state" && alacritty == "state" && kitty_config &&
                kitty_theme == "state" && autostart == "state" && !directory && !foot) }
 ' "$ROOT/MANIFEST.tsv" || fail '真实 MANIFEST 分开部署 Kitty 配置与生成主题，保留运行状态，不部署 Foot'
 pass '真实 MANIFEST 把生成主题和自启种子标为 state'

@@ -11,48 +11,22 @@ sys.path.insert(0, str(entry.parents[1] / "lib/mycfg-desktop"))
 
 import display
 import integration
-import layout
 from storage import Problem, Workspace, run
-
-
-def seconds(value):
-    value = int(value)
-    if not 3 <= value <= 30:
-        raise argparse.ArgumentTypeError("confirmation must be 3 to 30 seconds")
-    return value
 
 
 def arguments():
     parser = argparse.ArgumentParser(description="My_config desktop management (JSON output)")
     commands = parser.add_subparsers(dest="command", required=True)
     for name, help_text in (
-        ("display-status", "read display profiles, outputs and any pending preview"),
-        ("display-cycle", "switch to the next usable display profile"),
-        ("portal-status", "read Portal routing and available backends"),
-        ("mime-status", "read a few MIME default applications and candidates"),
-        ("layout-status", "read the default window layout"),
-        ("maintenance", "check config drift, packages and pending migrations"),
+        ("display-status", "read live Hyprland outputs, active profile and workspace layout"),
+        ("display-cycle", "cycle to the next usable Hyprland display profile"),
+        ("portal-status", "read Hyprland Portal routing, installed providers and daemon status"),
+        ("mime-status", "read MIME default applications and candidates"),
+        ("maintenance", "check workspace binding, config drift, packages and pending migrations"),
     ):
         commands.add_parser(name, help=help_text)
-    cmd = commands.add_parser("display-apply", help="preview a change and start the automatic rollback timer")
-    cmd.add_argument("revision")
-    cmd.add_argument("profile")
-    cmd.add_argument("output")
-    cmd.add_argument("enabled", choices=("on", "off"))
-    cmd.add_argument("refresh", type=int, help="refresh rate in mHz")
-    cmd.add_argument("scale")
-    cmd.add_argument("--position", required=True, help="X,Y")
-    cmd.add_argument("--seconds", type=seconds, default=display.PREVIEW_SECONDS)
-    cmd = commands.add_parser("display-restore", help="preview the previous display configuration")
-    cmd.add_argument("revision")
-    cmd.add_argument("--seconds", type=seconds, default=display.PREVIEW_SECONDS)
-    for action in ("display-confirm", "display-cancel", "_display-expire"):
-        commands.add_parser(action).add_argument("id")
-    cmd = commands.add_parser("portal-set", help="save Portal routing; the frontend picks it up on its next start")
-    cmd.add_argument("revision")
-    cmd.add_argument("interface", choices=integration.PORTAL_INTERFACES)
-    cmd.add_argument("backend", help="backend name; ScreenCast also accepts the niri-priority / gnome-only presets")
-    commands.add_parser("portal-restore", help="restore the latest Portal change").add_argument("revision")
+    cmd = commands.add_parser("display-switch", help="switch to a usable Hyprland display profile")
+    cmd.add_argument("profile", help="profile name (mobile, docked-dp1, docked-dp1-dual, docked-dp2, docked-dp2-external)")
     cmd = commands.add_parser("mime-set", help="set the default application for one MIME type (the web group covers http/https/HTML at once)")
     cmd.add_argument("revision")
     cmd.add_argument("mime", choices=integration.MIME_TYPES)
@@ -60,12 +34,8 @@ def arguments():
     cmd = commands.add_parser("mime-defaults", help="add only missing first-install defaults; keep existing user choices")
     cmd.add_argument("--apply", action="store_true", help="write missing keys; preview by default")
     cmd.add_argument("--plain", action="store_true", help="print readable text for the installer")
-    cmd = commands.add_parser("layout-set", help="save default window layout settings")
-    cmd.add_argument("revision")
-    cmd.add_argument("settings", nargs="+", metavar="KEY=VALUE")
-    commands.add_parser("layout-restore", help="restore the previous window layout").add_argument("revision")
     commands.add_parser("open", help="open the Noctalia Desktop panel").add_argument(
-        "page", nargs="?", choices=("display", "windows", "integration", "maintenance"), default="display",
+        "page", nargs="?", choices=("display", "integration", "maintenance"), default="display",
     )
     return parser.parse_args()
 
@@ -76,20 +46,11 @@ def main():
     handlers = {
         "display-status": lambda: display.status(workspace),
         "display-cycle": lambda: display.cycle(workspace),
-        "display-apply": lambda: display.preview(workspace, args),
-        "display-restore": lambda: display.preview(workspace, args, restore=True),
-        "display-confirm": lambda: display.resolve(workspace, args.id, "confirm"),
-        "display-cancel": lambda: display.resolve(workspace, args.id, "cancel"),
-        "_display-expire": lambda: display.resolve(workspace, args.id, "expire"),
+        "display-switch": lambda: display.switch(workspace, args.profile),
         "portal-status": lambda: integration.portal_status(workspace),
-        "portal-set": lambda: integration.portal_change(workspace, args),
-        "portal-restore": lambda: integration.portal_change(workspace, args, restore=True),
         "mime-status": lambda: integration.mime_status(workspace),
         "mime-set": lambda: integration.mime_change(workspace, args),
         "mime-defaults": lambda: integration.mime_defaults(workspace, args.apply),
-        "layout-status": lambda: layout.status(workspace),
-        "layout-set": lambda: layout.change(workspace, args),
-        "layout-restore": lambda: layout.change(workspace, args, restore=True),
         "maintenance": lambda: integration.maintenance(workspace),
         "open": lambda: {"message": run("noctalia", "msg", "panel-open", "mycfg/desktop:panel", args.page).stdout.strip()},
     }

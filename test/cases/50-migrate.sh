@@ -141,3 +141,106 @@ ln -sf -- "$tmp/retired-display.conf" "$legacy"
 run run --apply >/dev/null
 [[ -L "$legacy" ]] || fail '即使内容一致也保留旧配置的符号链接'
 pass '即使内容一致也保留旧配置的符号链接'
+
+# Hyprland Phase 2: 清理退役的 mycfg-desktop Niri/kanshi 模块及旧字节码
+desktop_migration=20261217164000-prune-mycfg-desktop-legacy.sh
+desktop_repo="$tmp/desktop-migrate-repo"
+desktop_home="$tmp/desktop-migrate-home"
+desktop_lib="$desktop_home/.local/lib/mycfg-desktop"
+mkdir -p "$desktop_repo/migrations" "$desktop_repo/local/lib" "$desktop_repo/tools" \
+         "$desktop_home/.local/bin" "$desktop_home/.local/lib"
+cp -- "$ROOT/migrations/$desktop_migration" "$desktop_repo/migrations/"
+cp -a -- "$ROOT/local/lib/mycfg-desktop" "$desktop_repo/local/lib/mycfg-desktop"
+cp -- "$ROOT/tools/check-sync.sh" "$desktop_repo/tools/check-sync.sh"
+printf 'local/lib/mycfg-desktop/\t~/.local/lib/mycfg-desktop/\tuser\tdesktop lib\n' > "$desktop_repo/MANIFEST.tsv"
+cp -a -- "$ROOT/local/lib/mycfg-desktop" "$desktop_lib"
+cp -- "$ROOT/local/bin/mycfg-desktop" "$desktop_home/.local/bin/mycfg-desktop"
+
+run_desktop_migrate() {
+  MYCONFIG_REPO="$desktop_repo" MYCONFIG_STATE_DIR="$state" HOME="$desktop_home" \
+    "$ROOT/tool/mycfg-migrate" "$@"
+}
+
+if git -C "$ROOT" cat-file -e 82e07dce9348202fcfc14d5096fb5a2993f7f4d9:local/lib/mycfg-desktop/kanshi_config.py 2>/dev/null; then
+  git -C "$ROOT" show 82e07dce9348202fcfc14d5096fb5a2993f7f4d9:local/lib/mycfg-desktop/kanshi_config.py > "$tmp/retired-kanshi.py"
+  git -C "$ROOT" show 82e07dce9348202fcfc14d5096fb5a2993f7f4d9:local/lib/mycfg-desktop/layout.py > "$tmp/retired-layout.py"
+
+  # 1. 未升级 CLI 前拒绝清理，避免破坏仍引用旧模块的已装命令
+  state="$tmp/desktop-pre-upgrade"
+  cp -- "$tmp/retired-kanshi.py" "$desktop_lib/kanshi_config.py"
+  cp -- "$tmp/retired-layout.py" "$desktop_lib/layout.py"
+  cp -- "$desktop_lib/display.py" "$tmp/new-display.py"
+  printf 'from kanshi_config import KanshiConfig\n' > "$desktop_lib/display.py"
+  status=0
+  run_desktop_migrate run --apply >/dev/null 2>&1 || status=$?
+  assert_eq 1 "$status" '未更新 mycfg-desktop 前拒绝清理退役模块'
+  [[ -f "$desktop_lib/kanshi_config.py" && -f "$desktop_lib/layout.py" && ! -e "$state/$desktop_migration" ]] ||
+    fail '前置检查拦截时保留旧模块且不写 marker'
+  pass '前置检查拦截时保留旧模块且不写 marker'
+  cp -- "$tmp/new-display.py" "$desktop_lib/display.py"
+
+  # 2. 升级路径：清理退役模块与 __pycache__ 字节码，使 check-sync.sh 从 DIFF 变为一致
+  mkdir -p "$desktop_lib/__pycache__"
+  printf 'stale-pyc' > "$desktop_lib/__pycache__/kanshi_config.cpython-313.pyc"
+  printf 'stale-pyc' > "$desktop_lib/__pycache__/layout.cpython-313.pyc"
+  status=0
+  HOME="$desktop_home" "$desktop_repo/tools/check-sync.sh" > "$tmp/sync-before.log" || status=$?
+  assert_eq 1 "$status" '清理前 check-sync.sh 检测到退役模块导致 DIFF'
+  grep -q '^DIFF .*local/lib/mycfg-desktop/' "$tmp/sync-before.log" ||
+    fail '清理前 check-sync.sh 报告 local/lib/mycfg-desktop/ DIFF'
+  pass '清理前 check-sync.sh 报告 local/lib/mycfg-desktop/ DIFF'
+
+  state="$tmp/desktop-upgrade"
+  run_desktop_migrate run --apply >/dev/null || fail '升级后清理退役模块成功'
+  [[ ! -e "$desktop_lib/kanshi_config.py" && ! -e "$desktop_lib/layout.py" && ! -e "$desktop_lib/__pycache__" ]] ||
+    fail '退役模块与空 __pycache__ 均已清理'
+  [[ -f "$state/$desktop_migration" ]] || fail '清理完成后记录迁移 marker'
+  HOME="$desktop_home" "$desktop_repo/tools/check-sync.sh" > "$tmp/sync-after.log" ||
+    fail '清理后 check-sync.sh 通过且无 DIFF' "$(cat "$tmp/sync-after.log")"
+  grep -q '^same .*local/lib/mycfg-desktop/' "$tmp/sync-after.log" ||
+    fail '清理后 check-sync.sh 显示 local/lib/mycfg-desktop/ 一致'
+  pass '升级清理退役模块与旧字节码后 check-sync.sh 恢复一致'
+
+  # 3. 历史旧版 kanshi_config.py 哈希也受支持
+  for old_rev in 443ee6bf6bb8c5416745206e5f744ed5c53f3f96 bee5115e7e3b93e10082e1f6c3fa55dde0ad951b; do
+    git -C "$ROOT" show "$old_rev:local/lib/mycfg-desktop/kanshi_config.py" > "$desktop_lib/kanshi_config.py"
+    state="$tmp/desktop-hist-$old_rev"
+    run_desktop_migrate run --apply >/dev/null || fail "历史版本 $old_rev kanshi_config.py 可清理"
+    [[ ! -e "$desktop_lib/kanshi_config.py" ]] || fail "已删除历史版本 $old_rev kanshi_config.py"
+  done
+  pass '支持清理全部历史提交版本的 kanshi_config.py'
+
+  # 4. 幂等性：文件已不存在时重复直接执行与经 runner 执行均成功
+  out=$(HOME="$desktop_home" MYCONFIG_REPO="$desktop_repo" bash -euo pipefail "$desktop_repo/migrations/$desktop_migration") ||
+    fail '退役模块已不存在时直接重复执行幂等成功'
+  [[ "$out" == *已不存在* ]] || fail '幂等执行打印已不存在说明' "$out"
+  state="$tmp/desktop-idempotent"
+  run_desktop_migrate run --apply >/dev/null || fail '无旧文件时 runner 幂等执行成功'
+  run_desktop_migrate run --apply >/dev/null || fail '已记录 marker 时再次运行 runner 成功'
+  pass '退役模块清理迁移满足幂等性'
+
+  # 5. 安全路径：用户修改过的文件、对应字节码以及指向退役内容的符号链接均保留不动
+  printf '# user customized kanshi_config\n' > "$desktop_lib/kanshi_config.py"
+  printf '# user customized layout\n' > "$desktop_lib/layout.py"
+  mkdir -p "$desktop_lib/__pycache__"
+  printf 'keep-pyc' > "$desktop_lib/__pycache__/kanshi_config.cpython-313.pyc"
+  state="$tmp/desktop-edited"
+  out=$(run_desktop_migrate run --apply) || fail '用户修改过的模块触发安全保留并正常退出'
+  assert_eq '# user customized kanshi_config' "$(cat "$desktop_lib/kanshi_config.py")" '保留用户修改的 kanshi_config.py'
+  assert_eq '# user customized layout' "$(cat "$desktop_lib/layout.py")" '保留用户修改的 layout.py'
+  [[ -f "$desktop_lib/__pycache__/kanshi_config.cpython-313.pyc" ]] || fail '源模块保留时不删其字节码'
+  [[ "$out" == *保留不动* ]] || fail '输出保留不动提示' "$out"
+  pass '用户修改的模块和对应字节码均完整保留'
+
+  rm -f -- "$desktop_lib/kanshi_config.py" "$desktop_lib/layout.py" "$desktop_lib/__pycache__/kanshi_config.cpython-313.pyc"
+  rmdir -- "$desktop_lib/__pycache__"
+  ln -s -- "$tmp/retired-kanshi.py" "$desktop_lib/kanshi_config.py"
+  ln -s -- "$tmp/retired-layout.py" "$desktop_lib/layout.py"
+  state="$tmp/desktop-symlink"
+  run_desktop_migrate run --apply >/dev/null
+  [[ -L "$desktop_lib/kanshi_config.py" && -L "$desktop_lib/layout.py" ]] ||
+    fail '即使内容一致也保留退役模块的符号链接'
+  pass '即使内容一致也保留退役模块的符号链接'
+else
+  fail 'git 历史缺少 82e07dc 退役模块快照，无法验证退役迁移哈希'
+fi

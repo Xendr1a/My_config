@@ -16,8 +16,8 @@
 	helper = 
 	helper = !/usr/bin/gh auth git-credential
 [user]
-	name = Mel-SRK
-	email = 63025838+Mel-SRK@users.noreply.github.com
+	name = TS2Kk
+	email = 63025838+TS2Kk@users.noreply.github.com
 [http]
 	proxy = socks5://127.0.0.1:7897
 [https]

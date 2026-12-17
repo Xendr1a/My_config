@@ -5,7 +5,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../lib/base-test.sh"
 for cmd in mktemp stat readlink gsettings; do require_command "$cmd"; done
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-unset WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS NIRI_SOCKET
+unset WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS NIRI_SOCKET HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP
 mkdir -p "$tmp/run"
 export XDG_RUNTIME_DIR="$tmp/run"
 mkdir -p "$tmp/bin"
@@ -49,6 +49,14 @@ pass '--apply 不执行 systemctl'
 out=$(HOME="$tmp/home" "$ROOT/tool/mycfg-post")
 if grep -qE '^(chmod |ln )' <<< "$out"; then fail '收尾后不该还有 chmod 或链接步骤' "$out"; fi
 pass '收尾后不再列出可执行位和链接'
+grep -q 'hyprctl reload' <<< "$out" || fail '默认收尾提示 hyprctl reload' "$out"
+pass '默认收尾提示 hyprctl reload'
+hypr_out=$(HOME="$tmp/home" HYPRLAND_INSTANCE_SIGNATURE=fake "$ROOT/tool/mycfg-post")
+grep -q '^hyprctl reload$' <<< "$hypr_out" || fail 'Hyprland 会话收尾提示 hyprctl reload' "$hypr_out"
+pass 'Hyprland 会话收尾提示 hyprctl reload'
+niri_out=$(HOME="$tmp/home" NIRI_SOCKET="$tmp/run/niri.sock" "$ROOT/tool/mycfg-post")
+grep -q '^niri msg action load-config-file$' <<< "$niri_out" || fail 'Niri 会话收尾提示 niri reload' "$niri_out"
+pass 'Niri 会话收尾提示 niri reload'
 if grep -q '^gsettings set ' <<< "$out"; then fail '关闭后不再列出 GTK 设置步骤' "$out"; fi
 pass '关闭后不再列出 GTK 设置步骤'
 

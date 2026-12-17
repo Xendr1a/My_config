@@ -5,7 +5,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 
 sys.dont_write_bytecode = True
 root = Path(sys.argv[1]).resolve()
@@ -35,7 +34,6 @@ with tempfile.TemporaryDirectory(prefix="mycfg-repo-binding.") as directory:
     for folder in (home, work, run_dir, stub_bin):
         folder.mkdir()
     (stub_bin / "noctalia").write_text("#!/bin/sh\nexit 1\n")
-    (stub_bin / "niri").write_text("#!/bin/sh\n[ \"$1 $2 $3\" = \"msg --json casts\" ] && echo '[]'\nexit 0\n")
     (stub_bin / "busctl").write_text("#!/bin/sh\necho 'b false'\n")
     for script in stub_bin.iterdir():
         script.chmod(0o755)
@@ -84,7 +82,7 @@ with tempfile.TemporaryDirectory(prefix="mycfg-repo-binding.") as directory:
     assert record.stat().st_mode & 0o777 == 0o600
     assert os.access(helper, os.X_OK)
     portal = cli("portal-status")
-    assert portal["synced"] is True and len(portal["interfaces"]) == 2
+    assert portal["synced"] is True and len(portal["interfaces"]) == 6
     check = workspace()
     assert check["state"] == "ok"
     assert f"Target: {first}" in check["text"] and "Source: install record" in check["text"]
@@ -121,7 +119,7 @@ with tempfile.TemporaryDirectory(prefix="mycfg-repo-binding.") as directory:
     moved = (tmp / "checkout moved" / "My_config").resolve()
     moved.parent.mkdir()
     first.rename(moved)
-    portal_live = home / ".config/xdg-desktop-portal/niri-portals.conf"
+    portal_live = home / ".config/xdg-desktop-portal/hyprland-portals.conf"
     portal_before = portal_live.read_text()
     moved_status = cli("portal-status", expected=1)
     assert str(first) in moved_status["error"] and "install record" in moved_status["error"]
@@ -159,34 +157,6 @@ with tempfile.TemporaryDirectory(prefix="mycfg-repo-binding.") as directory:
     install(failed)
     assert record.read_text() == f"repo={failed}\n"
     passed("记录写入失败保留旧绑定，修好后重试更新")
-
-    live = portal_live.read_text()
-    state = home / ".local/state/my_config/desktop"
-    state.mkdir(parents=True, exist_ok=True)
-    pending = state / "portal-pending.json"
-    pending.write_text(json.dumps({"repo": str(failed), "before": live,
-                                   "after": live + "# pending from failed checkout\n"}))
-    install(moved)
-    refused = cli("portal-status", expected=1)
-    assert str(failed) in refused["error"] and "another My_config checkout" in refused["error"]
-    assert pending.exists() and portal_live.read_text() == live
-    settled = cli("portal-status", override=failed)
-    assert settled["notice"] == "Cleaned up the unfinished Portal change"
-    assert not pending.exists() and portal_live.read_text() == live
-    passed("换绑后拒绝回退其他 checkout 的 Portal 待提交状态，用原检出可清理")
-
-    display_pending = state / "display-pending.json"
-    display_live = home / ".config/kanshi/config"
-    display_before = display_live.read_text()
-    display_pending.write_text(json.dumps({
-        "id": "fixture", "repo": str(failed), "deadline": time.time() + 300,
-        "before": display_before, "after": display_before,
-    }))
-    refusal = cli("display-cancel", "fixture", expected=1)
-    assert str(failed) in refusal["error"] and "another My_config checkout" in refusal["error"]
-    assert display_pending.exists() and display_live.read_text() == display_before
-    display_pending.unlink()
-    passed("换绑后拒绝回退其他 checkout 的显示预览")
 
     trailing = (tmp / "checkout trailing space " / "My_config ").resolve()
     copy_repo(trailing)

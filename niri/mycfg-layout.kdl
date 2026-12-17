@@ -5,7 +5,7 @@
 
 // >>> mycfg-desktop layout
 layout {
-    center-focused-column "always"
+    center-focused-column "never"
     default-column-width { proportion 0.5; }
 }
 

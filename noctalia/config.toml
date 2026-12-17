@@ -1,7 +1,7 @@
 [backdrop]
 enabled = true
 blur_intensity = 0.5
-tint_intensity = 0.3
+tint_intensity = 0.25
 
 # v5 launcher/clipboard ignore TabNext/TabPrevious; map Tab onto Up/Down instead.
 # Restore: cp ~/.config/noctalia/config.toml.bak-keybinds-20260907 ~/.config/noctalia/config.toml
@@ -28,16 +28,22 @@ radius_bottom_left = 0
 radius_bottom_right = 0
 concave_edge_corners = true
 border_width = 0.0
-background_opacity = 0.75
+background_opacity = 0.5
 capsule = true
-capsule_opacity = 0.75
+capsule_opacity = 0.4
 compositor_blur = true
 contact_shadow = false
 shadow = false
 
+[dock]
+background_opacity = 0.5
+
+[lockscreen]
+blur_intensity = 0.5
+
 [theme]
-source = "community"
-community_palette = "GitHub Dark"
+source = "custom"
+custom_palette = "GitHub-Cobalt"
 mode = "dark"
 
 [shell.panel]
@@ -48,10 +54,10 @@ transparency_mode = "glass"
 wallpaper_placement = "floating"
 
 [notification]
-background_opacity = 0.80
+background_opacity = 0.65
 
 [osd]
-background_opacity = 0.80
+background_opacity = 0.65
 
 [widget.desktop]
 type = "mycfg/desktop:launcher"

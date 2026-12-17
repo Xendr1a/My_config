@@ -1,20 +1,22 @@
 config_version = 20
 
 [accessibility]
-ui_scale = 1.1500000096857548
+ui_scale = 1.0
 
 [audio]
 enable_sounds = true
 sound_volume = 0.9999999776482582
 
 [backdrop]
+blur_intensity = 0.5
 enabled = true
+tint_intensity = 0.25
 
 [bar.default]
-background_opacity = 0.75
+background_opacity = 0.5
 border_width = 0.0
 capsule = true
-capsule_opacity = 0.75
+capsule_opacity = 0.4
 center = [ "workspaces" ]
 compositor_blur = true
 concave_edge_corners = true
@@ -38,7 +40,7 @@ start = [ "desktop", "group:g1", "media" ]
     fill = "surface_container"
     id = "g1"
     members = [ "sysmon", "ram" ]
-    opacity = 0.75
+    opacity = 0.4
     padding = 6.0
 
     [[bar.default.capsule_group]]
@@ -49,7 +51,7 @@ start = [ "desktop", "group:g1", "media" ]
     fill = "surface_container"
     id = "g2"
     members = [ "brightness", "volume" ]
-    opacity = 0.75
+    opacity = 0.4
     padding = 6.0
 
 [battery]
@@ -66,49 +68,19 @@ enabled = true
 
 [desktop_widgets]
 schema_version = 2
-widget_order = [ "desktop-widget-0000000000000001", "desktop-widget-0000000000000002" ]
+widget_order = []
 
     [desktop_widgets.grid]
     cell_size = 16
     major_interval = 4
     visible = false
 
-    [desktop_widgets.widget.desktop-widget-0000000000000001]
-    box_height = 336.0
-    box_width = 784.0
-    cx = 1280.0
-    cy = 304.0
-    output = "DP-1"
-    placement_height = 1440.0
-    placement_width = 2560.0
-    rotation = 0.0
-    type = "clock"
-
-        [desktop_widgets.widget.desktop-widget-0000000000000001.settings]
-        background = false
-        clock_style = "digital"
-        font_family = ""
-        shadow = true
-
-    [desktop_widgets.widget.desktop-widget-0000000000000002]
-    box_height = 128.0
-    box_width = 240.0
-    cx = 1784.0
-    cy = 480.0
-    output = "DP-1"
-    placement_height = 1440.0
-    placement_width = 2560.0
-    rotation = 0.0
-    type = "weather"
-
-        [desktop_widgets.widget.desktop-widget-0000000000000002.settings]
-        background = false
-        show_forecast = false
+    [desktop_widgets.widget]
 
 [dock]
 active_monitor_only = true
 auto_hide = false
-background_opacity = 0.6499999854713678
+background_opacity = 0.5
 border_width = 1.0
 concave_edge_corners = false
 enabled = true
@@ -140,7 +112,7 @@ pre_action_fade_seconds = 5
 address = "德安县"
 
 [lockscreen]
-blur_intensity = 0.3999999910593033
+blur_intensity = 0.5
 blurred_desktop = true
 
 [lockscreen_widgets]
@@ -275,11 +247,11 @@ widget_order = [
         background = false
 
 [notification]
-background_opacity = 0.8
+background_opacity = 0.65
 border = false
 
 [osd]
-background_opacity = 0.8
+background_opacity = 0.65
 follow_focused_output = true
 
     [osd.kinds]
@@ -287,7 +259,7 @@ follow_focused_output = true
 
 [plugins]
 auto_update = "all"
-enabled = [ "mycfg/desktop", "xendr1a/lyrics", "xendr1a/niri-displays" ]
+enabled = [ "mycfg/desktop" ]
 
 [shell]
 avatar_path = "/home/srk/Pictures/头像.png"
@@ -309,7 +281,7 @@ screen_time_enabled = true
     transparency_mode = "glass"
 
     [shell.screenshot]
-    directory = "/home/srk/Pictures"
+    directory = "/home/srk/Pictures/Screenshots"
     remember_last_region = true
     show_cursor = true
 
@@ -317,13 +289,14 @@ screen_time_enabled = true
     mru = true
 
 [theme]
-builtin = "Catppuccin"
-community_palette = "Gnome"
-mode = "dark"
+builtin = "Tokyo-Night"
+community_palette = "Doomed"
+custom_palette = "GitHub-Cobalt"
+source = "custom"
 wallpaper_scheme = "faithful"
 
     [theme.templates]
-    builtin_ids = [ "alacritty", "btop", "gtk3", "gtk4", "kcolorscheme", "kitty", "luciole", "niri", "qt" ]
+    builtin_ids = [ "alacritty", "btop", "gtk3", "gtk4", "hyprland", "kcolorscheme", "kitty", "luciole", "niri", "qt" ]
     community_ids = [ "yazi" ]
 
 [wallpaper]
@@ -335,13 +308,13 @@ transition_on_startup = true
     interval_seconds = 600
 
     [wallpaper.default]
-    path = "/home/srk/Pictures/wallhaven/wallhaven-5yrxd5.jpg"
+    path = "/home/srk/Pictures/wallhaven/wallhaven-6lwr2x.jpg"
 
     [wallpaper.last]
-    path = "/home/srk/Pictures/wallhaven/wallhaven-5yrxd5.jpg"
+    path = "/home/srk/Pictures/wallhaven/wallhaven-6lwr2x.jpg"
 
     [wallpaper.monitors.DP-1]
-    path = "/home/srk/Pictures/wallhaven/wallhaven-5yrxd5.jpg"
+    path = "/home/srk/Pictures/wallhaven/wallhaven-6lwr2x.jpg"
 
     [wallpaper.monitors.DP-2]
     path = "/home/srk/Pictures/wallhaven/wallhaven-ml2638.png"

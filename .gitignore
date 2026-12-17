@@ -33,9 +33,12 @@ hermes/config.yaml
 # 备份残留
 **/*.bak
 
+# 临时文件与日志
+**/*.log
+**/*.swp
+**/*.swo
+**/__pycache__/
+**/*.pyc
+
 # fcitx5 自动生成的键盘布局缓存
 /fcitx5/conf/cached_layouts
-
-# Python 自检脚本的字节码
-__pycache__/
-*.pyc

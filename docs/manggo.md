@@ -9,7 +9,7 @@
 ```sh
 sudo pacman -S --needed xdg-desktop-portal xdg-desktop-portal-gtk \
     xdg-desktop-portal-gnome xdg-desktop-portal-wlr wl-clipboard libnotify \
-    tesseract tesseract-data-chi_sim tesseract-data-eng
+    gtk4-layer-shell
 yay -S --needed manggo          # 2026-11-30 查询 AUR 为 1.3.10-1；以安装时为准
 pacman -Q manggo                # manggo 1.3.10-1；-1 是 Arch 包发布号
 manggo --version                # 上游应用版本；不保证带 Arch 的 -1
@@ -48,15 +48,15 @@ sudo pacman -Rns crow-translate
 
 | 按键 | 操作 | 处理方式 |
 |---|---|---|
-| `Super+A` | 选中文字后翻译 | 优先读取 Wayland 主选区，必要时交给 `selection-translation` |
-| `Super+S` | 框选屏幕区域后翻译 | 冻结画面，使用本地 Tesseract 识别中英文字，再交给 Manggo |
+| `Super+A` | 选中文字后翻译 | 读取 Wayland 主选区并交给 `selection-text <text>`（空选区静默跳过，避免虚拟键盘注入触发 Caps Lock 或弹空窗） |
+| `Super+S` | 框选屏幕区域后翻译 | 直接调用 Manggo 原生 `screenshot-translation`（使用内置 PaddleOCR，需 `gtk4-layer-shell` 以启用 Wayland 全屏覆盖层） |
 | `Super+Shift+A` | 打开输入翻译窗口，输入或粘贴文字 | `input-translation` |
 
 这些键由 niri 注册，通过 `manggo --action <动作>` 调用。Manggo 未运行时会自动启动，已运行时转发给现有实例。应用内无需重复注册热键。
 
-截图翻译会优先使用 `~/.local/bin/still` 或 `PATH` 里的 `still`，并要求同时安装 `grim` 和 `slurp`。缺少这些工具时，脚本会使用 niri 自带的冻结选区。niri 会把截图放入剪贴板，按 Esc 后脚本最多等待 60 秒。两条路径都可通过 `OCR_LANG` 指定识别语言。 [still 项目](https://github.com/faergeek/still)
+`Super+Shift+S` 用于截图标注。原 `Super+Shift+O`（Tesseract OCR）已移除。
 
-`Super+Shift+O` 通过 niri 截图，并把 Tesseract 识别结果复制到剪贴板。`Super+Shift+S` 用于截图标注。
+> 注意（Manggo 1.4.1 在 niri 下的上游限制）：Manggo 的 `linuxsession.OutputTracking()` 当前只对 COSMIC/Deepin 启用 `ext_image_copy_capture_manager_v1` 光标跟踪且 Niri 适配器未实现光标查询，因此「鼠标所在位置」暂不生效；同时关闭翻译窗保存位置时未从 niri IPC 回读 `tile_pos_in_workspace_view`，因此「记住上次位置」无法记录手动拖动后的新坐标。
 
 ## 登录自启
 

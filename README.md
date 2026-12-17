@@ -1,10 +1,6 @@
 # My_config
 
-这台机器上 Arch + niri + Noctalia 的配置留档。机型、主机名与显示布局写在下面的[当前环境](#当前环境)，由 `./doctor/doctor --render` 从真机事实生成。
-
-仓库来自 [Mel-SRK/My_config](https://github.com/Mel-SRK/My_config)，保留其目录结构、`install.sh` / `MANIFEST.tsv` 校验体系；本机的输出布局、终端与 shell 启动方式按实际硬件改过。
-
-本机 dotfiles 的逐文件说明（Dragon Mist 配色、JAVA_HOME、scene、Noctalia 两份 settings）见 [docs/dotfiles.md](docs/dotfiles.md)。
+这台 ThinkPad T14 Gen4 (AMD) 上 Arch + Hyprland 0.57 (Lua) + Noctalia 的配置留档（Phase 2 阶段保留 Niri / kanshi 共存作双会话回退，Phase 3 退役）。
 
 ## 预览
 
@@ -14,12 +10,11 @@
 
 | 路径 | 内容 |
 |---|---|
-| 顶层目录（`niri/`、`alacritty/`、`noctalia/`…） | 镜像 `~/.config/` 下的同名子目录 |
+| 顶层目录（`hypr/`、`niri/`、`alacritty/`、`noctalia/`…） | 镜像 `~/.config/` 下的同名子目录 |
 | `home/` | 家目录点文件（`.zshrc`、`.gitconfig`、`.gdbinit`…） |
 | `system-files/` | `/etc` 与 `/usr/local` 下手工改过的文件 |
 | `archive/` | 已退役方案，只作历史留档，不要部署 |
 | `tools/check-sync.sh` | 比对仓库与实机，只读 |
-| `doctor/` | 事实基线 `facts.toml`、已接受漂移 `baseline.toml` 与自检脚本 |
 | `packages/` | 重装时要装的包清单（official / foreign） |
 | `migrations/` | 一次性状态修复脚本 |
 | `test/` | 本地测试集 |
@@ -27,106 +22,83 @@
 
 ## 当前环境
 
-- 合成器 **niri 26.04**（滚动式列布局）；桌面 Shell **Noctalia v5**（`extra/noctalia`，二进制 `noctalia`）
-- 登录器 **greetd + noctalia-greeter**（`/etc/greetd/config.toml`）
-- 显示：内屏 `eDP-1` 2240x1400@60.002、缩放 1.166667、启用 VRR。外接 HKC G27H2Max 2560x1440@200、缩放 1。显示参数和热插拔档位统一由 [kanshi](kanshi/config) 管理。
-- 默认终端 Kitty，使用 CaskaydiaCove Nerd Font Mono 11 pt、Noctalia 配色、85% 背景不透明度和 Niri 原生模糊。Shell 使用 zsh + oh-my-zsh（`/usr/share/oh-my-zsh`）+ powerlevel10k。
-- 输入法 fcitx5，当前默认 `pinyin`；X11/Java 应用走 xwayland-satellite
+- 合成器 **Hyprland 0.57 (Lua)**（默认 `scrolling` 滚动式列布局，可按工作区热切 `scrolling`/`dwindle`/`master`/`monocle`；`niri/` 与 `kanshi/` 在 Phase 2 共存保留）；桌面 Shell **Noctalia v5.8**（`extra/noctalia`，二进制 `noctalia`）
+- 登录器 **greetd + noctalia-greeter**（`/etc/greetd/config.toml`），配合 `uwsm` 管理会话
+- 显示：内屏 `eDP-1` 2240x1400@60.002、缩放 1.25、启用 VRR。外接 HKC G27H2Max 2560x1440@200、缩放 1。Hyprland 下由原生 Lua 模块 [`hypr/monitors.lua`](hypr/monitors.lua) 管理热插拔防抖与档位切换（`kanshi.service` 通过 `systemd/user/kanshi.service.d/10-not-hyprland.conf` 在 Hyprland 会话自动跳过，仅在 Niri 共存会话生效）。
+- 默认终端 Kitty，使用 CaskaydiaCove Nerd Font Mono 11 pt、Noctalia 配色、85% 背景不透明度和合成器毛玻璃模糊。Shell 使用 zsh + oh-my-zsh（`/usr/share/oh-my-zsh`）+ powerlevel10k。
+- 输入法 fcitx5，当前默认 `pinyin`；Hyprland 使用原生 XWayland（Niri 共存会话仍保留 `xwayland-satellite`）
 - 代理统一 `127.0.0.1:7897`（Clash Verge）；防火墙 firewalld（`nftables.service` 未启用）
-
-## 环境自检（doctor）
-
-`doctor/facts.toml` 是唯一事实基线：由真机采集，可编辑、可 diff。doctor 不重复实现仓库 ↔ 实机同步，只补 `tools/check-sync.sh` 没覆盖的维度：
-
-- 配置同步：直接调用 `tools/check-sync.sh`，按它的 `same` / `drift` / `DIFF` / `MISSING` 行出表；`facts.toml` 的 `[[known]]` 命中的差异只打印（`KNOWN`），不计失败。
-- 已接受的既有漂移记在 `doctor/baseline.toml`：每项是稳定 id + 观测值 sha256。它不是忽略列表——观测值一变就重新报 `DRIFT`；不在 baseline 的新漂移也报 `DRIFT`。修好后的条目只在 `--accept` 时收紧，doctor 不会自动删。
-- 本机事实：hostname、显示器连接器 / 当前模式 / 缩放（当前 off 的输出改为校验基线模式仍在可用列表）、背光设备、外接屏 `ddcutil` VCP `0x10`。
-- niri 命名工作区与 `~/.local/bin/scene` 三个键位、kanshi profile 对当前输出的适配（kanshi 没启用也照常判定）。
-- fontconfig 实际中文解析结果、fcitx5 profile 默认输入法（当前激活输入法随焦点变化，只提示不判定）。
-- README 的 `doctor:begin/end environment` 段由同一份 facts 渲染。
-- 真机探测失败（命令不可用、超时、空输出）一律记 `SKIP` 并进 `skipped`，不参与退出码；只有拿到真实值且与 facts 不符才算 `DRIFT`。避免 service/缓存冷启动时把探测空值误报成新增漂移。
-
-夜间光 / 色温没有查询接口，doctor 不采集。`niri/outputs.kdl` 是 Noctalia 面板维护的单向文件（实机为准），doctor 只沿用 check-sync 的 `state` 语义记录差异，不做仓库↔实机双向判定。
-
-```shell
-./doctor/doctor                     # 检查
-./doctor/doctor --accept            # 把当前所有 DRIFT 写进 doctor/baseline.toml
-./doctor/doctor --refresh           # 从 DMI、niri、backlight、ddcutil、fc-match、fcitx5、已装终端重采事实
-./doctor/doctor --render            # 按事实重写 README 环境段
-./doctor/doctor --refresh --render  # 硬件或布局变了以后一次改完
-./doctor/doctor --summary           # 单行晨报；有新增时附最多 5 条明细
-./doctor/doctor --json              # 同一次检查的稳定 JSON
-./doctor/doctor --since 24h         # 从 doctor.log 汇总窗口内的新增 / 修复
-```
-
-`--accept` 只在人工确认“这些漂移现在可以接受”时用：它按当前 `DRIFT` 重写整个 baseline（按 id 排序，保留已有 `reason`）。之后命中且观测值一致的项显示 `BASELINED`；新增漂移、baseline 观测值变化都返回非零。baseline 里有、当前已不漂移的项显示 `INFO 已修复，可 --accept 收紧基线`，但不会自动删除。
-
-doctor 只读 niri、kanshi、alacritty、noctalia 的配置，不会为了变绿去改它们；kanshi、check-sync 报出的真实差异交回各自维护者。
-
-### 每日巡检与晨报
-
-每次完整检查（默认、`--summary`、`--json`）都只读仓库，同时把状态写到
-`~/.local/state/doctor/`：`last.json` 是最近一次结果（tmp + rename 原子覆盖），
-`doctor.log` 是追加的 JSONL（同一 schema）。`--accept` / `--refresh` / `--render`
-沿用原来的写模式，不写这两个状态文件。
-
-真机探针（假 `fc-match`、临时改 `PATH`、人为造漂移）必须带
-`--state-dir /tmp/doctor-probe`，状态只落该目录；生产路径就是
-`~/.local/state/doctor/`，晨报消费方读它，别拿它试。
-
-- `--summary`：汇总行固定为
-  `配置漂移: 漂移 N · baseline N · known N · 昨日新增 N · 最近变更 <无|漂移条目>`；
-  有新增时从第二行起列 `+ <id>（<值变|新增>）`，最多 5 条，多则 `+ 还有 N 条`。
-  「昨日新增」是 `doctor.log` 近 24h 的去重新增 id 数；「最近变更」对比 `doctor.log`
-  上一次巡检，只列自上次以来新增（`+`）或修复（`-`）的漂移条目，零变化为 `无`。
-- `--json`：单个对象，字段顺序固定为
-  `ts, schema, checks, items, drift, baselined, known, skipped, exit, added[{id,detail,kind}], fixed[{id}], duration_ms`。
-  `schema` 目前为 `1`；`items` 与 `checks` 都是检查总数（61 是其中一项分母），
-  因为 fcitx5 激活输入法行始终输出，同一台机器的 `items` 不随焦点变化。
-- `--since`：接受 `24h`（也支持 `30m` / `2d` 这类写法）、`yesterday`、`today`、
-  `YYYY-MM-DD`、`YYYY-MM-DDTHH:MM`；窗口内无变化打印 `无变化`，否则每行
-  `<时间> <+/-> <id> <detail>`（同一 id 的同向事件只留最后一次）。
-
-systemd user timer（手动安装，doctor 和 `install.sh` 都不会偷偷改 systemd）：
-
-```shell
-install -Dm644 systemd/user/doctor-daily.service ~/.config/systemd/user/doctor-daily.service
-install -Dm644 systemd/user/doctor-daily.timer ~/.config/systemd/user/doctor-daily.timer
-systemctl --user daemon-reload && systemctl --user enable --now doctor-daily.timer
-```
-
-`doctor-daily.timer` 用 `OnCalendar=*-*-* 07:00:00` + `Persistent=true`（关机错过则开机补跑）；
-service 固定 `WorkingDirectory=/home/xendr1a/system/My_config-x`、`Environment=LANG=C.UTF-8`，
-`ExecStart` 用绝对路径 `/home/xendr1a/system/My_config-x/doctor/doctor --summary`；仓库换位置时
-这三处一起改。输出进 journal，`doctor.log` 由 doctor 自己写，单元不重复重定向。
 
 ## 键位速查
 
-niri（`Super` 即 Mod）：
+Hyprland（`Super` 即 `Mod`，定义在 [`hypr/binds.lua`](hypr/binds.lua)）：
+
+**应用、面板与工具**
 
 | 键 | 作用 |
 |---|---|
-| `Mod+E` | 打开 Luciole 文件管理器 |
-| `Mod+T` | 打开 Kitty |
-| `Mod+D` / `Mod+B` | Noctalia 启动器 / 剪贴板面板 |
-| `Super+Alt+L` | 锁屏；`Mod+O` overview |
-| `Mod+H/J/K/L` | 焦点：左/下/上/右（加 `Ctrl` 变成移动） |
-| `Mod+,` / `Mod+.` | 把右侧窗口并入当前列 / 把列底部窗口弹出为新列 |
-| `Mod+[` / `Mod+]` | 上面两个动作的"智能版"：唯一窗口时并入相邻列，列里多窗口时把它拆出去 |
-| `Mod+R` / `Mod+Shift+R` | 切换列宽 / 窗高预设；`Mod+F` maximize 列 |
-| `Mod+V` 浮动、`Mod+W` 列内 tab 切换、`Mod+Q` 关窗 | |
-| `Mod+Shift+E` / `Ctrl+Alt+Delete` | 退出 niri 会话；配置修改由 niri 自动重载 |
-| `Mod+Shift+S` | 区域截图 → satty 标注，Enter 复制并存盘到 `~/Pictures/Screenshots` |
-| `Mod+Shift+O` | 区域截图 → tesseract OCR（中英）→ 剪贴板 |
-| `Mod+A` / `Mod+S` / `Mod+Shift+A` | Manggo 选词翻译 / 截图翻译 / 输入翻译（装法见「Manggo」一节） |
-| `Mod+Shift+M` | `solo-display`：只留焦点显示器 / 再按恢复全部 |
-| `Print` / `Ctrl+Print` / `Alt+Print` | niri 内置：选区 / 整屏 / 窗口，直接进剪贴板 |
+| `Mod+E` / `Mod+T` | 打开 Luciole 文件管理器 / Kitty 终端 |
+| `Mod+D` / `Mod+V` | Noctalia 启动器 / 剪贴板面板 |
+| `Alt+Tab` / `Alt+Shift+Tab` | Noctalia 窗口切换器（按住 `Alt` 连按 `Tab` 正/反向切换，松开即跳转） |
+| `Mod+Alt+L` | 锁屏 |
+| `Mod+G` / `Mod+Shift+G` | 切换 Gemini Mini Chat / Gemini Desktop 主窗口 |
+| `Mod+A` / `Mod+S` / `Mod+Shift+A` | Manggo 划词翻译 / 截图翻译 / 输入翻译（自动启动，无需在应用内注册热键） |
+| `Mod+Shift+S` | Noctalia 5.8 内置冻结选区 + 标注截图（存盘到 `~/Pictures/Screenshots`） |
+| `Print` / `Ctrl+Print` / `Alt+Print` | Noctalia 5.8 内置截图：选区 / 整屏 / 窗口 |
 
-媒体键 `Ctrl+Alt+Left/Right` 或 `XF86AudioPrev/Next`，亮度走 `noctalia msg brightness-up/down`（不再用 brightnessctl）。
+**窗口、多显示器与工作区**
 
-截图分两套：`Print` 系走 niri 内置，快，适合立刻要图；`Mod+Shift+S` 和 `Mod+Shift+O` 的选区也走 niri 截图 UI（选区期间冻结画面，grim + slurp 是实时画面，不冻结），选完再由 satty 标注或 tesseract 识别。`Mod+Shift+S` 存盘到 `~/Pictures/Screenshots`，只保留最近 200 张（`SCREENSHOT_KEEP` 可改，0 = 不清理），niri 自带 `Print` 存的图也计入。脚本在 `local/bin/screenshot-annotate`、`local/bin/ocr-region`。
+| 键 | 作用 |
+|---|---|
+| `Mod+Q` | 关闭当前窗口 |
+| `Mod+H/J/K/L` 或 `Mod+方向键` | 切换焦点：左/下/上/右（`scrolling` 布局下左右按列聚焦） |
+| `Mod+Ctrl+H/J/K/L` 或 `Mod+Ctrl+方向键` | 移动窗口（`scrolling` 布局下左右为换列） |
+| `Mod+Shift+H/J/K/L` 或 `Mod+Shift+方向键` | 切换焦点到左/下/上/右显示器 |
+| `Mod+Shift+Ctrl+H/J/K/L` 或 `Mod+Shift+Ctrl+方向键` | 将当前窗口移至左/下/上/右显示器 |
+| `Mod+1..9` / `Mod+Ctrl+1..9` | 切换到工作区 1–9 / 将窗口移至工作区 1–9 |
+| `Mod+U` / `Mod+I` 或 `Mod+Page_Up` / `Mod+Page_Down` | 切换到上/下一个工作区（加 `Ctrl` 将窗口移至上/下一个工作区） |
+| ``Mod+` `` / ``Mod+Shift+` `` | 显示/隐藏全局便签（`special:scratch`）/ 将窗口移入便签 |
 
-Manggo 的截图快捷键通过本地 Tesseract 识别选区。应用内截图使用 wlr Portal，屏幕共享在 Portal 启动时按 `niri;gnome;`（Niri 优先、GNOME 后备）选择后端。手写顺序保持到明确选预设为止；选「仅 GNOME」会写入 `gnome;`，再选「Niri 优先，GNOME 后备」会写入完整的 `niri;gnome;`，不会只留一个 `niri;`。 [Manggo 安装与故障处理](docs/manggo.md) · [屏幕共享验收与回退](docs/screencast-acceptance.md)
+**布局、尺寸、浮动与分组**
+
+| 键 | 作用 |
+|---|---|
+| `Mod+Shift+Space` | 按当前工作区循环切换布局（`scrolling` → `dwindle` → `master` → `monocle`） |
+| `Mod+,` / `Mod+.` | 将窗口并入当前列 / 弹出当前列（`scrolling` 布局） |
+| `Mod+[` / `Mod+]` | 智能并入或弹出左/右相邻列（`scrolling` 布局） |
+| `Mod+R` / `Mod+Shift+R` | 切换下/上一个列宽预设（`scrolling`）；`Mod+R` 在 `dwindle` 切分割、`master` 交换主窗 |
+| `Mod+F` / `Mod+Shift+F` / `Mod+Ctrl+F` | 最大化 / 全屏 / 扩展列宽至可用空间（`scrolling`） |
+| `Mod+C` / `Mod+Ctrl+C` | 居中当前浮窗或 `scrolling` 活动列 / 适配可见列（`scrolling`） |
+| `Mod+-` / `Mod+=`（加 `Shift` 调高度） | 增量缩小/放大宽度（`scrolling` ±10% 列宽，其他布局 ±40px）或高度（±40px），支持长按连发 |
+| `Mod+X` / `Mod+Shift+X` / `Mod+Alt+X` | 切换浮动 / 在平铺与浮动间切焦点 / 热切换新窗口默认浮动（居中）或平铺 |
+| `Mod+W` | 切换窗口分组（标签页组） |
+| `Mod+Tab` / `Mod+Shift+Tab` | 组内切换下一个 / 上一个标签页 |
+
+**鼠标与触控板手势**
+
+| 键 / 手势 | 作用 |
+|---|---|
+| `Mod+左键拖动` / `Mod+右键拖动` | 拖动移动窗口 / 拖动调整窗口大小 |
+| `Mod+滚轮上下`（加 `Ctrl` 移窗） | 切换上/下一个工作区 / 将当前窗口移至上/下一个工作区 |
+| `Mod+鼠标侧滚轮左右` 或 `Mod+Shift+滚轮上下` | 切换当前桌面窗口（浮窗循环切窗并置顶，平铺按列/方向切焦点） |
+| `Mod+Ctrl+鼠标侧滚轮左右` | 左右移动窗口或交换列（`scrolling` 布局为换列） |
+| `三指左右滑动`（触控板） | 切换当前工作区窗口（离散触发、非 1:1；浮窗循环切窗并置顶，平铺按列/方向切焦点） |
+| `四指左右滑动`（触控板） | 切换上/下一个工作区（离散触发、非 1:1，需达到滑动阈值防误触） |
+| `三指上滑` / `三指下滑`（触控板） | 打开 Noctalia 窗口切换器 / 切换全局便签（`special:scratch`，离散触发） |
+
+**显示、媒体与会话**
+
+| 键 | 作用 |
+|---|---|
+| `Mod+P` / `Mod+Shift+P` | 循环切换当前拓扑可用显示档位 / 熄屏 |
+| `Mod+Shift+E` / `Ctrl+Alt+Delete` | 退出会话（优先 `uwsm stop`，回退 `hyprctl dispatch exit`） |
+| `XF86AudioRaiseVolume` / `LowerVolume` / `Mute` / `MicMute` | 音量 ±2%（上限 150%，连发）/ 扬声器静音 / 麦克风静音（锁屏可用） |
+| `XF86MonBrightnessUp` / `Down` | 亮度升高 / 降低（`noctalia msg brightness-up/down`，不再用 brightnessctl；锁屏可用、连发） |
+| `Ctrl+Alt+Left/Right` 或 `XF86AudioPrev/Next/Play/Pause/Stop` | 媒体上/下一曲及播放/暂停/停止控制（`XF86*` 锁屏可用） |
+
+Hyprland 下截图统一走 Noctalia 5.8 内置（`noctalia msg screenshot-annotate` / `screenshot-region` / `screenshot-fullscreen` / `screenshot-window`，默认存盘到 `~/Pictures/Screenshots`）；Niri 共存会话仍保留 `local/bin/screenshot-annotate` 与 `niri/config.kdl` 原绑定。
+
+Hyprland 的 Portal 路由定义在 [`xdg-desktop-portal/hyprland-portals.conf`](xdg-desktop-portal/hyprland-portals.conf)：文件选择走 `luciole;gtk;`，访问授权与通知走 `gtk;`，截图 / 录屏 / 全局快捷键全部走原生 `hyprland;`。Niri 共存会话的 `niri-portals.conf` 保留至 Phase 3。 [Manggo 安装与故障处理](docs/manggo.md) · [屏幕共享验收与回退](docs/screencast-acceptance.md)
 
 tmux：前缀 `Ctrl+x`（连按两次透传字面 `Ctrl+x`；另有兼容前缀 `Ctrl+b`）。开启 `extended-keys`，配合 Kitty 以 CSI u 发送组合键实现无前缀高频快捷键：`Ctrl+1~9` 直切窗口、`Ctrl+Tab` / `Ctrl+Shift+Tab` 切换上/下窗口、`Alt+t` 新建窗口、`Alt+w` 关闭当前 pane、`Alt+h/j/k/l` 切换 pane、`Alt+-` / `Alt+\` 上下/左右分屏。默认开鼠标，选中即复制到系统剪贴板。
 
@@ -166,8 +138,8 @@ sudo pacman -S niri noctalia kanshi greetd extra/noctalia-greeter xwayland-satel
 # 非官方仓库：oh-my-zsh-git（提供 /usr/share/oh-my-zsh）、fuck（= thefuck）
 # powerlevel10k / zsh-autosuggestions / zsh-syntax-highlighting 放在 ~/.oh-my-zsh/custom/（git clone）
 
-# 2. 取仓库并安装（本机就是这套配置的源）
-git clone https://github.com/Xendr1a/My_config && cd My_config
+# 2. 取仓库并安装
+git clone https://github.com/TS2Kk/My_config && cd My_config
 ./install.sh            # 只打印计划
 ./install.sh --apply    # 真正写入（root 条目仍只打印 sudo 命令）
 
@@ -189,7 +161,7 @@ git clone https://github.com/Xendr1a/My_config && cd My_config
 
 `install.sh --apply` 成功后会在 `${XDG_STATE_HOME:-$HOME/.local/state}/my_config/repo` 写入一行 `repo=本次 checkout 的绝对路径`（同目录临时文件原子替换）。已安装的 `mycfg-desktop` 和 Noctalia 面板据此定位仓库，不再默认假设 `~/Projects/My_config`。换 checkout 后重新运行新路径的 `./install.sh --apply` 即可重绑，维护页的「工作区」显示实际写入目标和来源；记录指向已移走的目录时会明确报错，不会改写到别的检出。`MYCONFIG_REPO` 仍可单次显式覆盖，旧安装没有记录时继续回退到 `~/Projects/My_config`。
 
-安装默认保留 MANIFEST 中标记为 `state` 的已有文件（Noctalia settings、fcitx5 profile，以及 Noctalia 生成的 niri / Alacritty / Kitty 主题），缺失时才初始化。只有明确恢复留档状态时才用 `./install.sh --apply --restore-state`；该选项会覆盖现有状态。
+安装默认保留 MANIFEST 中标记为 `state` 的已有文件（Noctalia settings、fcitx5 profile，以及 Noctalia 生成的 Hyprland / niri / Alacritty / Kitty 主题），缺失时才初始化。只有明确恢复留档状态时才用 `./install.sh --apply --restore-state`；该选项会覆盖现有状态。
 
 `environment.d/` 里的变量要重新登录才对 niri 启动的应用生效。
 
@@ -210,7 +182,6 @@ greetd 的两个文件（`/etc/greetd/config.toml`、`/etc/pam.d/greetd`）装�
 运行 `./test/run` 执行 `test/cases/` 下的本地用例；`./test/run --host` 额外检查实机漂移。
 可以用 `./test/run --filter manifest` 筛选文件名。失败时看输出中的日志路径，
 每个用例的完整 stdout/stderr 都保留在打印的日志目录中。
-`./test/run --filter doctor` 只跑环境自检用例（需要可用的 niri 会话）。
 
 ## 软件包
 
@@ -231,17 +202,17 @@ greetd 的两个文件（`/etc/greetd/config.toml`、`/etc/pam.d/greetd`）装�
 
 用户级打包与 AUR 配置：`pacman/makepkg.conf` 关闭默认 `debug` 打包，`yay/config.json` 开启构建后自动清理缓存（`cleanAfter: true`，保留默认 `removemake`），只记录非默认覆盖项以避免本机路径或 yay 版本号漂移。
 
-## 外接显示器（kanshi）
+## 外接显示器（Hyprland 原生 Lua，Niri 共存保留 kanshi）
 
 | profile | 触发 | 结果 |
 |---|---|---|
-| `docked-dp1` | 内屏和 DP-1 已连接 | 仅启用 `DP-1`，位置 `0,0` |
-| `docked-dp2` | 内屏和 DP-2 已连接 | `DP-2` 在左 `0,0`，`eDP-1` 在右 `2560,0`，内屏启用 VRR |
-| `mobile` | 仅内屏已连接 | 启用 `eDP-1`，位置 `0,0`，启用 VRR |
+| `docked-dp1` | 内屏和 DP-1 已连接（默认） | 仅启用 `DP-1`，位置 `0x0` |
+| `docked-dp1-dual` | 内屏和 DP-1 已连接（`Mod+P` 切换） | `DP-1` 在左 `0x0`，`eDP-1` 在右 `2560x0`，内屏启用 VRR |
+| `docked-dp2` | 内屏和 DP-2 已连接（默认） | `DP-2` 在左 `0x0`，`eDP-1` 在右 `2560x0`，内屏启用 VRR |
+| `docked-dp2-external` | 内屏和 DP-2 已连接（`Mod+P` 切换） | 仅启用 `DP-2`，位置 `0x0` |
+| `mobile` | 仅内屏已连接 | 启用 `eDP-1`，位置 `0x0`，启用 VRR |
 
-[`kanshi/config`](kanshi/config) 的顶层 `output` 给档位中列出的输出提供默认值。档位按已连接的整组输出匹配，关闭的内屏也参与匹配。`mobile` 显式 `enable`，从 `docked-dp1` 拔线后会重新启用内屏。niri 的 `focus-at-startup` 使启动时优先聚焦已连接的外屏。
-
-开盖启动时，niri 先以首选模式、自动缩放和自动定位启用已接屏幕，随后由 `kanshi.service` 应用匹配档位。niri 重载时如果输出配置有改动，会清除运行时的输出设置。两份配置一起更新时，等 niri 重载成功后运行 `systemctl --user restart kanshi.service`，再用 `kanshictl status` 和 `niri msg outputs` 核对。停止 kanshi 后，已应用的输出设置仍会留在当前 niri 会话中。
+Hyprland 会话下，[`hypr/monitors.lua`](hypr/monitors.lua) 监听 `hyprland.start`、`monitor.added`（300ms 防抖）和 `monitor.removed`（1500ms 防抖，防止 DPMS 唤醒时 DisplayPort HPD 瞬断导致输出反复开关）事件自动应用默认档位，按 `Mod+P` 或在 Desktop 面板点击档位按钮（`mycfg-desktop display-switch <profile>` / `display-cycle`）即时切换。`systemd/user/kanshi.service.d/10-not-hyprland.conf` 确保 `kanshi.service` 在 Hyprland 下不启动，仅在 Phase 2 共存的 Niri 会话继续使用 [`kanshi/config`](kanshi/config)。
 
 ## Noctalia v5
 
@@ -258,7 +229,7 @@ greetd 的两个文件（`/etc/greetd/config.toml`、`/etc/pam.d/greetd`）装�
 
 - overview 背景要 `backdrop.enabled=true`（config 和 state 两处都要）+ niri 里 `match namespace="^noctalia-backdrop"`
 - 声明式的值"不生效"时，先 grep state 那份
-- 顶栏左端的 Arch 图标（命名组件 `desktop`，面板内为英文 Desktop）打开独立浮动面板，提供显示档位、窗口布局、桌面集成和维护检查。也可运行 `mycfg-desktop open`。控制中心保留 Noctalia 原生防休眠。 [部署、终端命令与回退](docs/desktop-panel.md)
+- 顶栏左端的 Arch 图标（命名组件 `desktop`，面板内为英文 Desktop）打开独立浮动面板，提供精简的三页视图：Display（Hyprland 实时输出与一键切档）、Integration（只读 Hyprland Portal 状态、主题设置与默认应用）和 Maintenance（工作区与同步/包/迁移检查）。也可运行 `mycfg-desktop open`。控制中心保留 Noctalia 原生防休眠。 [部署与终端命令](docs/desktop-panel.md)
 - 空闲到点却没锁屏/熄屏时先看 `~/.cache/noctalia/noctalia.log`：出现 `idle behavior ... suppressed (screensaver inhibit locks=1)` 说明有程序持有 logind idle inhibitor，Noctalia 会跳过该行为，inhibitor 解除后从头重计（设置里「空闲」页的实时状态显示「已抑制空闲：外部来源」）。Chrome 播放音视频属于预期；OMP（oh-my-pi）的 `power.sleepPrevention` 默认 `idle`，agent 回合期间同样持有，`systemd-inhibit --list` 里是 `omp ... idle omp agent session block`。本机已设为 `off`（`omp config set power.sleepPrevention off`，写在 `~/.omp/agent/config.yml`，不由仓库部署，重装后手动再执行）。想立即熄屏按 `Mod+Shift+P`。
 
 ## 输入法
@@ -359,74 +330,3 @@ zsh 补全在 `local/completions/_ctfrun`（两个脚本共用，靠 `#compdef c
 ## Hermes gateway
 
 `systemd/user/hermes-gateway.service` 与 `.d/` 的四个 drop-in 均由 MANIFEST 管理：launch.conf 使用 `/usr/bin/hermes` wrapper，proxy.conf 配置 7897 代理，computer-use-wayland.conf 启用 Wayland，override.conf 保留 `OOMPolicy=continue`。
-
-## Steam（niri / Xwayland）
-
-Steam 在这台机器上有两个独立毛病，都有现成脚本：
-
-1. **启动死锁**：launcher 先建 `~/.steam/steam.pipe`、再 re-exec 自己，新实例只要能打开 pipe 就判定"已有实例"，把命令行转发给已经卡死的进程然后退出。表现是点图标没反应。
-   `local/bin/steam-fix`：清掉卡死的 launcher/UI → 删 `steam.pid`/`steam.pipe`/ValveIPC 共享内存 → `mkfifo steam.pipe && chmod 000`（launcher 打不开就不会误判）→ `LIBGL_ALWAYS_SOFTWARE=1` 启动 `steamrt64/steam -cef-disable-gpu`。
-
-2. **`gldriverquery` 挂死烧 CPU**：Xwayland 下 GLX 建上下文失败
-   ```
-   X Error of failed request: BadValue   (GLX, X_GLXCreateContext)
-   ```
-   报完不退出，每个实例各占 100% CPU（实测三个实例把 load 顶到 4.3）。`LIBGL_ALWAYS_SOFTWARE=1` 绕不过去，因为卡的就是 GLX 那一步；把二进制换成立即退出的 stub 也不行——Steam 启动时会从自己的 depot 把 `ubuntu12_32/64/gldriverquery` 还原回去。
-   最终做法是看门狗：`local/bin/steam-gldriverquery-guard`（活过 10 秒的实例直接 kill，每 10 秒扫一次）+ `systemd/user/steam-gldriverquery-guard.service`（随 `graphical-session.target` 启动，`Restart=always`）。
-
-```shell
-./install.sh --apply                      # 装脚本与单元
-systemctl --user enable --now steam-gldriverquery-guard.service
-systemctl --user status steam-gldriverquery-guard.service
-~/.local/bin/steam-gldriverquery-guard status   # 当前有没有卡住的实例
-```
-
-Steam 自己更新后 `gldriverquery` 会被替换，但看门狗只按进程名匹配，不受影响。游戏（Proton/DXVK 走 Vulkan）不受这个 helper 影响。
-
-## Manggo（翻译 / 截图 OCR）
-
-AUR `manggo`（proprietary，2026-11-30 查询为 1.3.10-1，以安装时为准，不固定版本）。正常路径是包管理器安装，入口 `/usr/bin/manggo`，由 pacman 记录和升级；装法见 [docs/manggo.md](docs/manggo.md)。仓库里的 `packages/manggo/PKGBUILD` 只用于复现旧版或离线回退，不是日常安装路径。
-
-三个键位直接调 `/usr/bin/manggo`，因为 niri 的 `spawn` 不走 shell，`Mod+A` 用 `spawn-sh` 展开绝对路径。`manggo --list-actions` 可核对动作名。
-
-登录自启**没开**：第一次按键会自动拉起。想开机常驻就把 `autostart/com.pylogmon.Manggo.desktop` 复制到 `~/.config/autostart/`（其中 Exec 指向 `/usr/bin/manggo`）。
-
-Manggo 自己的设置（翻译服务、OCR 服务、语言偏好）在它 GUI 里改，配置落在 `~/.config/Manggo/`，不纳入仓库。
-
-## 与上游的差异（本机未落地项）
-
-仓库继承自 Mel-SRK/My_config，以下上游条目在本机不存在对应硬件或另有替代，故意没有部署：
-
-| 上游条目 | 本机情况 |
-|---|---|
-| `micmute-led/`（脚本 + user 服务 + udev 规则） | 本机 `/sys/class/leds/` 没有麦克风静音 LED 节点，ThinkPad 专有 |
-| `system-files/etc/udev/hwdb.d/61-battery-local.hwdb` | `BAT0` 没有 `charge_control_start_threshold`，不支持充电阈值 |
-| `kanshi/config` + `systemd/user/kanshi.service` | 外接屏由 Noctalia `niri-displays` 面板管理（见上一节），kanshi 已装但不用 |
-| `systemd/user/hermes-gateway*` | 本机 Hermes 由 CLI/会话直接跑，没有常驻 gateway 单元 |
-| `system-files/etc/systemd/journald.conf.d/10-size.conf` | 未落地；需要时 `sudo install -Dm644` 后 `sudo systemctl restart systemd-journald` |
-| `autostart/com.pylogmon.Manggo.desktop` | 自启没启用（首次按键会拉起 Manggo），Exec 指向 `/usr/bin/manggo` |
-
-截图 / OCR 链路的依赖已装齐（`satty` 0.22、`fzf`、`tesseract-data-chi_sim`、`xdg-desktop-portal-wlr`），
-`test/cases/80-capture.sh` 会现场验证：satty 的四个标志都在 `--help` 里、造图跑一遍 `chi_sim+eng` 能认出关键字。
-
-- `Mod+Shift+O` 的默认语言是 `chi_sim+eng`，只有 `eng` 时中文识别为空——`tesseract-data-chi_sim` 是硬依赖
-- `niri-portals.conf` 把 Screenshot 路由到 wlr 后端，改完要 `systemctl --user restart xdg-desktop-portal.service`
-- `wl-clipboard`：本机不是 pacman 包，是解包到 `~/opt/wl-clipboard` 并软链到 `~/.local/bin`
-- Manggo 按 pacman 包安装（入口 `/usr/bin/manggo`，见上一节），三个翻译键位已启用
-- nvim 插件锁版本留的是本机已装的旧版（上游把 `lazy-lock.json` 整体往前推了一版），要跟上用 `:Lazy update`
-
-## 娱乐小工具（五个独立仓库）
-
-这几个不是本仓库的文件，而是各自独立的公开仓库；装法是跑各自仓库的 `install.sh`，它会在 `~/.zshrc` 里写一个受管区块，`install.sh --uninstall` 会逐字节还原。重装机器时按顺序执行即可：
-
-| 仓库 | 装完的效果 | 安装 |
-|---|---|---|
-| [keyboard-blindbox](https://github.com/Xendr1a/keyboard-blindbox) | 每 N 次 Enter 掉一句名言（带 mood emoji） | `bash install.sh` |
-| [terminal-fortune](https://github.com/Xendr1a/terminal-fortune) | 新开 shell 一句安慰/嘲讽，配色随情绪 | `bash install.sh` |
-| [terminal-color-egg](https://github.com/Xendr1a/terminal-color-egg) | `ls` 偶尔彩虹文件名（5%，`--always` 强制） | `bash install.sh` |
-| [commit-bgm](https://github.com/Xendr1a/commit-bgm) | `git commit` 成功放 fanfare、失败放 sad trombone | `bash install.sh` |
-| [readme-like-counter](https://github.com/Xendr1a/readme-like-counter) | 仓库每次 push 让 README 的「被 push 了 N 次」+1 | fork 后开 Actions |
-
-- 四个 shell 件共用 `~/.zshrc` 的受管区块，互不覆盖；卸载顺序随意
-- `commit-bgm` 也可改用 `install.sh --hook`（写 `.git/hooks/post-commit`，链式保留既有 hook）
-- **探针/调试注意**：这些脚本装完即生效，调试时请用自己的临时 HOME，别直接改 `~/.zshrc`

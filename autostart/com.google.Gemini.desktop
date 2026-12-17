@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Gemini
+Exec=/usr/bin/gemini-desktop --hide
+TryExec=/usr/bin/gemini-desktop
+Icon=gemini-desktop
+Terminal=false
+X-GNOME-Autostart-enabled=true
