@@ -99,10 +99,33 @@ if name == "hyprctl":
     else:
         sys.exit(f"unexpected hyprctl request: {args}")
 elif name == "busctl":
+    def portal_backends():
+        path = fixture / "portal-backends.json"
+        return json.loads(path.read_text()) if path.exists() else {}
+
     if "NameHasOwner" in args:
-        print("b false" if (fixture / "portal-stopped").exists() else "b true")
+        dest = args[-1]
+        stopped = (fixture / "portal-stopped").exists()
+        if dest == "org.freedesktop.portal.Desktop":
+            print("b false" if stopped else "b true")
+        elif dest.startswith("org.freedesktop.impl.portal.desktop."):
+            print("b true" if dest in portal_backends() and not stopped else "b false")
+        else:
+            print("b false")
     elif "GetNameOwner" in args:
         print('s ":1.4"')
+    elif "introspect" in args:
+        assert "--auto-start=no" in args
+        index = args.index("introspect")
+        dest, path = args[index + 1], args[index + 2]
+        backends = portal_backends()
+        if dest not in backends or (fixture / "portal-stopped").exists():
+            sys.exit(f"service {dest} is not running")
+        assert path == "/org/freedesktop/portal/desktop"
+        print("NAME TYPE SIGNATURE RESULT/VALUE FLAGS")
+        print("org.freedesktop.DBus.Introspectable interface - - -")
+        for interface in backends[dest]:
+            print(f"{interface} interface - - -")
     elif "tree" in args:
         assert args[-1] == ":1.4" and "--auto-start=no" in args
         print("/org/freedesktop/portal/desktop/request/1_9/chooser")

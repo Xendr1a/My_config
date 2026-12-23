@@ -82,3 +82,8 @@
 # 保存用户数据的时间间隔（以分钟为单位）
 # AutoSavePeriod=30
 
+# 禁用拼写插件，避免 Enchant 加载未安装的 nuspell/hspell/voikko/aspell 后端时刷告警；
+# 拼音与中英文切换不受影响，仅关闭拼音的英文候选拼写建议。
+[Behavior/DisabledAddons]
+0=spell
+

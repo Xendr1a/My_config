@@ -205,7 +205,7 @@ local function integrationPage()
         if portal.requests then table.insert(portalRows, detail("Active portal request")) end
         if portal.sessions then table.insert(portalRows, detail("Active portal session")) end
         if not portal.synced then
-            table.insert(portalRows, detail("Portal config differs from My_config; check Maintenance.", "error"))
+            table.insert(portalRows, detail("Portal config differs from dotfiles; check Maintenance.", "error"))
         end
         for _, errorText in ipairs(portal.provider_errors or {}) do
             table.insert(portalRows, detail(errorText, "error"))

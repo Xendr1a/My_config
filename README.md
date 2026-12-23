@@ -1,4 +1,4 @@
-# My_config
+# dotfiles
 
 这台 ThinkPad T14 Gen4 (AMD) 上 Arch + Hyprland 0.57 (Lua) + Noctalia 的配置留档。Niri / kanshi 已在 Phase 3 退役，历史配置与验收记录见 [`archive/niri-kanshi/`](archive/niri-kanshi/)。
 
@@ -25,7 +25,7 @@
 - 合成器 **Hyprland 0.57 (Lua)**（默认 `scrolling` 滚动式列布局，可按工作区热切 `scrolling`/`dwindle`/`master`/`monocle`；Phase 3 起不再保留 Niri / kanshi 共存）；桌面 Shell **Noctalia v5.8**（`extra/noctalia`，二进制 `noctalia`）
 - 登录器 **greetd + noctalia-greeter**（`/etc/greetd/config.toml`），配合 `uwsm` 管理会话
 - 显示：内屏 `eDP-1` 2240x1400@60.002、缩放 1.25、启用 VRR。外接 HKC G27H2Max 2560x1440@200、缩放 1。由原生 Lua 模块 [`hypr/monitors.lua`](hypr/monitors.lua) 唯一管理热插拔防抖与档位切换（kanshi 已退役）。
-- 默认终端 Kitty，使用 CaskaydiaCove Nerd Font Mono 11 pt、Noctalia 配色、85% 背景不透明度和合成器毛玻璃模糊。Shell 使用 zsh + oh-my-zsh（`/usr/share/oh-my-zsh`）+ powerlevel10k。
+- 默认终端 Kitty，使用 CaskaydiaCove Nerd Font Mono 11 pt、Noctalia 配色、78% 背景不透明度和合成器毛玻璃模糊。Shell 使用 zsh + oh-my-zsh（`/usr/share/oh-my-zsh`）+ powerlevel10k。
 - 输入法 fcitx5，当前默认 `pinyin`；Hyprland 使用原生 XWayland
 - 代理统一 `127.0.0.1:7897`（Clash Verge）；防火墙 firewalld（`nftables.service` 未启用）
 
@@ -43,7 +43,7 @@ Hyprland（`Super` 即 `Mod`，定义在 [`hypr/binds.lua`](hypr/binds.lua)）�
 | `Mod+Alt+L` | 锁屏 |
 | `Mod+G` / `Mod+Shift+G` | 切换 Gemini Mini Chat / Gemini Desktop 主窗口 |
 | `Mod+A` / `Mod+S` / `Mod+Shift+A` | Manggo 划词翻译 / 截图翻译 / 输入翻译（自动启动，无需在应用内注册热键） |
-| `Mod+Shift+S` | Noctalia 5.8 内置区域截图（`screenshot-region`，默认不进标注；需要标注时在截图后通知里打开或手动 `noctalia msg annotate`） |
+| `Mod+Shift+S` | Noctalia 5.8 内置区域截图（`screenshot-region`，框选后进入确认栏：直接复制或 `Ctrl+S` 保存跳过标注，确认进入标注则打开标注器；默认仅进剪贴板不自动落盘） |
 | `Print` / `Ctrl+Print` / `Alt+Print` | Noctalia 5.8 内置截图：选区 / 整屏 / 窗口 |
 
 **窗口、多显示器与工作区**
@@ -51,14 +51,15 @@ Hyprland（`Super` 即 `Mod`，定义在 [`hypr/binds.lua`](hypr/binds.lua)）�
 | 键 | 作用 |
 |---|---|
 | `Mod+Q` | 关闭当前窗口 |
-| `Mod+H/J/K/L` 或 `Mod+方向键` | 切换焦点：左/下/上/右（`scrolling` 布局下左右按列聚焦） |
-| `Mod+Ctrl+H/J/K/L` 或 `Mod+Ctrl+方向键` | 移动窗口（`scrolling` 布局下左右为换列） |
+| `Mod+H/J/K/L` 或 `Mod+方向键` | 切换焦点：左/下/上/右（`scrolling` 平铺左右按列聚焦；浮窗方向未命中时优先循环同态浮窗，单浮窗再切平铺） |
+| `Mod+Shift+V` | 在平铺与浮窗之间切换焦点（同工作区） |
+| `Mod+Ctrl+H/J/K/L` 或 `Mod+Ctrl+方向键` | 移动窗口（`scrolling` 平铺左右换列；浮窗贴工作区边缘） |
 | `Mod+Shift+H/J/K/L` 或 `Mod+Shift+方向键` | 切换焦点到左/下/上/右显示器 |
 | `Mod+Shift+Ctrl+H/J/K/L` 或 `Mod+Shift+Ctrl+方向键` | 将当前窗口移至左/下/上/右显示器 |
-| `Mod+1..9` / `Mod+Ctrl+1..9` | 切换到工作区 1–9 / 将窗口移至工作区 1–9 |
-| `Mod+U` / `Mod+I` 或 `Mod+Page_Up` / `Mod+Page_Down` | 切换到上/下一个工作区（加 `Ctrl` 将窗口移至上/下一个工作区） |
+| `Mod+1..9` / `Mod+Ctrl+1..9` | 切换到工作区 1–9 / 将窗口静默移至工作区 1–9（`follow = false`，不跟随） |
+| `Mod+U` / `Mod+I` 或 `Mod+Page_Up` / `Mod+Page_Down` | 切换到上/下一个工作区（加 `Ctrl` 将窗口静默移至上/下一个工作区，`follow = false`） |
 | `Mod+Alt+U` / `Mod+Alt+I` | 将当前焦点窗口移至上/下一个工作区并跟随焦点（`movetoworkspace`，`follow = true`） |
-| ``Mod+` `` / ``Mod+Shift+` `` | 显示/隐藏全局便签（`special:scratch`）/ 将窗口移入便签 |
+| ``Mod+` `` / ``Mod+Shift+` `` | 显示/隐藏全局便签（`special:scratch`）/ 将窗口静默移入便签（`follow = false`，不弹出） |
 
 **布局、尺寸、浮动与分组**
 
@@ -70,7 +71,7 @@ Hyprland（`Super` 即 `Mod`，定义在 [`hypr/binds.lua`](hypr/binds.lua)）�
 | `Mod+R` / `Mod+Shift+R` | 切换下/上一个列宽预设（`scrolling`）；`Mod+R` 在 `dwindle` 切分割、`master` 交换主窗 |
 | `Mod+F` / `Mod+Shift+F` / `Mod+Ctrl+F` | 最大化 / 全屏 / 扩展列宽至可用空间（`scrolling`） |
 | `Mod+C` / `Mod+Ctrl+C` | 居中当前浮窗或 `scrolling` 活动列 / 适配可见列（`scrolling`） |
-| `Mod+-` / `Mod+=`（加 `Shift` 调高度） | 增量缩小/放大宽度（`scrolling` ±10% 列宽，其他布局 ±40px）或高度（±40px），支持长按连发 |
+| `Mod+-` / `Mod+=`（加 `Shift` 调高度） | 增量缩小/放大宽度（浮窗及其他布局 ±40px，`scrolling` 平铺 ±10% 列宽）或高度（±40px），支持长按连发 |
 | `Mod+X` / `Mod+Shift+X` | 切换浮动 / 热切换新窗口默认浮动（居中）或平铺（含通知） |
 | `Mod+W` | 切换窗口分组（标签页组） |
 | `Mod+Tab` / `Mod+Shift+Tab` | 组内切换下一个 / 上一个标签页 |
@@ -80,11 +81,11 @@ Hyprland（`Super` 即 `Mod`，定义在 [`hypr/binds.lua`](hypr/binds.lua)）�
 | 键 / 手势 | 作用 |
 |---|---|
 | `Mod+左键拖动` / `Mod+右键拖动` | 拖动移动窗口 / 拖动调整窗口大小 |
-| `Mod+滚轮上下`（加 `Ctrl` 移窗） | 切换上/下一个工作区 / 将当前窗口移至上/下一个工作区 |
+| `Mod+滚轮上下`（加 `Ctrl` 移窗） | 切换上/下一个工作区 / 将当前窗口静默移至上/下一个工作区（`follow = false`） |
 | `Mod+鼠标侧滚轮左右` 或 `Mod+Shift+滚轮上下` | 切换当前桌面窗口（浮窗循环切窗并置顶，平铺按列/方向切焦点） |
 | `Mod+Ctrl+鼠标侧滚轮左右` | 左右移动窗口或交换列（`scrolling` 布局为换列） |
-| `三指左右滑动`（触控板） | 切换当前工作区窗口（离散触发、非 1:1；浮窗循环切窗并置顶，平铺按列/方向切焦点） |
-| `四指左右滑动`（触控板） | 切换上/下一个工作区（离散触发、非 1:1，需达到滑动阈值防误触） |
+| `三指左右滑动`（触控板） | 切换上/下一个工作区（离散触发、非 1:1，需达到滑动阈值防误触） |
+| `四指左右滑动`（触控板） | 切换当前工作区窗口（离散触发、非 1:1；浮窗循环切窗并置顶，平铺按列/方向切焦点） |
 | `三指上滑` / `三指下滑`（触控板） | 打开 Noctalia 窗口切换器 / 切换全局便签（`special:scratch`，离散触发） |
 
 **显示、媒体与会话**
@@ -97,7 +98,7 @@ Hyprland（`Super` 即 `Mod`，定义在 [`hypr/binds.lua`](hypr/binds.lua)）�
 | `XF86MonBrightnessUp` / `Down` | 亮度升高 / 降低（`noctalia msg brightness-up/down`，不再用 brightnessctl；锁屏可用、连发） |
 | `Ctrl+Alt+Left/Right` 或 `XF86AudioPrev/Next/Play/Pause/Stop` | 媒体上/下一曲及播放/暂停/停止控制（`XF86*` 锁屏可用） |
 
-截图统一走 Noctalia 5.8 内置：`Mod+Shift+S` 与 `Print` 调 `noctalia msg screenshot-region` 做区域截图（`[shell.screenshot].annotate = false`，不会自动进入标注；需要标注时在截图后的通知里点标注或手动 `noctalia msg annotate <file>`），`Ctrl+Print` / `Alt+Print` 分别调 `screenshot-fullscreen` / `screenshot-window`，默认存盘到 `~/Pictures/Screenshots`；`screenshot-annotate` 仍可作为显式实时标注命令使用但不再绑定。旧的 `screenshot-annotate` / `satty` / `grim` / `slurp` 链路已随 Niri 退役归档。
+截图统一走 Noctalia 5.8 内置：`Mod+Shift+S` 与 `Print` 调 `noctalia msg screenshot-region` 做区域截图（`[shell.screenshot]` 配置 `confirm_region = true`、`annotate = true`、`skip_annotate_on_copy_save = true`、`save_to_file = false`：框选后可微调并选择直接复制到剪贴板、按 `Ctrl+S` 存盘到 `~/Pictures/Screenshots` 或进入标注，直接复制/保存时跳过标注且默认不自动落盘），`Ctrl+Print` / `Alt+Print` 分别调 `screenshot-fullscreen` / `screenshot-window`；`noctalia msg screenshot-annotate` 仍可作为显式实时标注命令使用但不再绑定。旧的 `screenshot-annotate` / `satty` 链路已随 Niri 退役归档；`grim` 与 `slurp` 保留为 `xdg-desktop-portal-hyprland` Screenshot 后端依赖（`grim` 必需，`slurp` 用于交互选区），不再用于 Noctalia 快捷键截图。
 
 Hyprland 的 Portal 路由定义在 [`xdg-desktop-portal/hyprland-portals.conf`](xdg-desktop-portal/hyprland-portals.conf)：文件选择走 `luciole;gtk;`，访问授权与通知走 `gtk;`，截图 / 录屏 / 全局快捷键全部走原生 `hyprland;`。旧的 `niri-portals.conf` 与 `niri-screenshare` 生成的通用 `portals.conf` 已退役，由迁移按哈希清理。 [Manggo 安装与故障处理](docs/manggo.md) · [历史屏幕共享验收（Niri，已归档）](archive/niri-kanshi/docs/screencast-acceptance.md)
 
@@ -124,7 +125,7 @@ Orca 内的 `Ctrl+W` 会关闭应用标签页，窗口操作使用上面的 `<le
 - `Super+T` 打开 Kitty。关闭退出确认与提示音（`enable_audio_bell no`），并将 `Ctrl+1~9` 与 `Ctrl+Tab` / `Ctrl+Shift+Tab` 以 CSI u 发给 tmux；用 `Ctrl` + 左键单击纯文本 URL 或 OSC 8 超链接，交给系统默认处理器。字体、透明度、模糊和鼠标设置在 `kitty/kitty.conf`，配色由 Noctalia 管理。 [终端切换与回退](docs/kitty-terminal.md)
 - 交互式 Zsh 有 `eza` 时，`ls` 显示表头、颜色和 Nerd Font 图标，目录优先。`la` 含隐藏项，`ll` 还显示 `.` 和 `..`。`command ls` 可以直接使用 GNU `ls`。
 - `Ctrl+T` 用 `fzf` 搜文件和目录。文件右侧预览前 200 行，使用 `bat` 高亮，目录则显示内容列表。已打开的 tmux 窗格用 `source ~/.zshrc` 加载更新。
-- `fuck` 在第一次调用时初始化。Oh My Pi 的 `omp` 补全优先用软件包提供的版本。
+- Oh My Pi 的 `omp` 补全优先用软件包提供的版本。
 - `git diff` 在交互终端用 Delta 显示行号，终端宽度达到 120 列时左右对照。Git 会查找 `PATH` 和 `~/.local/bin/delta`，找不到时输出原始差异。
 - `Super+E` 用 `luciole` 打开文件管理器窗口，可从侧栏查看、挂载和弹出可移动设备，也支持鼠标拖拽。需要在终端浏览时可以运行 `yazi`，`s` 搜文件名，`Shift+S` 搜文件内容。
 - 应用通过 Portal 请求打开或保存文件时由 Luciole 提供对话框（`FileChooser=luciole;gtk;`，GTK 作为后备）。`environment.d/gtk-portal.conf` 让 GTK3（含 Chrome、Firefox、Electron）与 GTK4 应用都改走 Portal，重新登录后生效。 [Hyprland Portal 路由](docs/manggo.md#hyprland-portal-路由)
@@ -133,11 +134,11 @@ Orca 内的 `Ctrl+W` 会关闭应用标签页，窗口操作使用上面的 `<le
 
 ```shell
 # 1. 取仓库
-git clone https://github.com/TS2Kk/My_config && cd My_config
+git clone https://github.com/TS2Kk/dotfiles && cd dotfiles
 
 # 2. 装包（以 packages/official.txt 与 packages/foreign.txt 为单一来源）
 ./tool/mycfg-pkgs install   # 只打印补齐命令，不执行；按提示用 pacman/yay 安装
-# 非官方前置：AUR 的 oh-my-zsh-git（提供 /usr/share/oh-my-zsh）、fuck（= thefuck）等按清单安装
+# 非官方前置：AUR 的 oh-my-zsh-git（提供 /usr/share/oh-my-zsh）等按清单安装
 # powerlevel10k / zsh-autosuggestions / zsh-syntax-highlighting 放在 ~/.oh-my-zsh/custom/（git clone）
 
 # 3. 安装配置
@@ -160,7 +161,7 @@ git clone https://github.com/TS2Kk/My_config && cd My_config
 ./tools/check-sync.sh hypr     # 只看匹配项
 ```
 
-`install.sh --apply` 成功后会在 `${XDG_STATE_HOME:-$HOME/.local/state}/my_config/repo` 写入一行 `repo=本次 checkout 的绝对路径`（同目录临时文件原子替换）。已安装的 `mycfg-desktop` 和 Noctalia 面板据此定位仓库，不再默认假设 `~/Projects/My_config`。换 checkout 后重新运行新路径的 `./install.sh --apply` 即可重绑，维护页的「工作区」显示实际写入目标和来源；记录指向已移走的目录时会明确报错，不会改写到别的检出。`MYCONFIG_REPO` 仍可单次显式覆盖，旧安装没有记录时继续回退到 `~/Projects/My_config`。
+`install.sh --apply` 成功后会在 `${XDG_STATE_HOME:-$HOME/.local/state}/my_config/repo` 写入一行 `repo=本次 checkout 的绝对路径`（同目录临时文件原子替换）。已安装的 `mycfg-desktop` 和 Noctalia 面板据此定位仓库，不再默认假设 `~/Projects/dotfiles`。换 checkout 后重新运行新路径的 `./install.sh --apply` 即可重绑，维护页的「工作区」显示实际写入目标和来源；记录指向已移走的目录时会明确报错，不会改写到别的检出。`MYCONFIG_REPO` 仍可单次显式覆盖，旧安装没有记录时继续回退到 `~/Projects/dotfiles`。
 
 安装默认保留 MANIFEST 中标记为 `state` 的已有文件（Noctalia settings、fcitx5 profile，以及 Noctalia 生成的 Hyprland / Alacritty / Kitty 主题），缺失时才初始化。只有明确恢复留档状态时才用 `./install.sh --apply --restore-state`；该选项会覆盖现有状态。
 
@@ -197,7 +198,7 @@ greetd 的两个文件（`/etc/greetd/config.toml`、`/etc/pam.d/greetd`）装�
 
 已作为依赖安装的包也算已安装。未记录只统计两份清单都没列出的显式安装包。
 
-换机器或重装时，先按说明用包管理器安装 Manggo（本机当前为 1.4.1-1，以安装时为准，不固定版本），再运行 `tool/mycfg-pkgs install` 并执行它打印的装包命令。最后运行 `./install.sh`，脚本结尾会提示缺包数量。 [Manggo 安装说明](docs/manggo.md)
+换机器或重装时，先按说明用包管理器安装 Manggo（本机当前为 1.4.2-1，以安装时为准，不固定版本），再运行 `tool/mycfg-pkgs install` 并执行它打印的装包命令。最后运行 `./install.sh`，脚本结尾会提示缺包数量。 [Manggo 安装说明](docs/manggo.md)
 
 这台机器的 `eza` 和 `delta` 位于 `/usr/bin/eza` 与 `/usr/bin/delta`，由官方仓库的 `eza` 和 `git-delta` 提供并由 pacman 管理更新；重装时按 `packages/official.txt` 安装即可。
 
@@ -235,7 +236,7 @@ greetd 的两个文件（`/etc/greetd/config.toml`、`/etc/pam.d/greetd`）装�
 
 ## 输入法
 
-fcitx5。`fcitx5/profile` 的留档默认输入法是 `pinyin`，该文件按运行状态管理，普通安装保留实机已有选择；不再收录 `conf/cached_layouts` 缓存。切换键 `Ctrl+Shift`，另绑 `Alt+Shift`。
+fcitx5。`fcitx5/profile` 的留档默认输入法是 `pinyin`，该文件按运行状态管理，普通安装保留实机已有选择；不再收录 `conf/cached_layouts` 缓存。切换键 `Ctrl+Shift`（另保留 `Hangul`），并保留主人常用的 `Alt+Shift`（`ActivateKeys`/`DeactivateKeys`）用于激活/停用中文输入；`Alt+Shift` 与 Hyprland 的 `Alt+Shift+Tab` 反向切窗存在重叠，但为保证日常输入暂保持该绑定。拼写插件 `spell` 已在 `fcitx5/config` 的 `DisabledAddons` 中禁用，避免 Enchant 加载未安装的 nuspell / hspell / libvoikko / aspell 后端时刷告警；拼音与云拼音不受影响，英文候选建议关闭。
 云拼音已开启，配置为 `fcitx5/conf/pinyin.conf` 中的 `CloudPinyinEnabled=True`；拼音、繁简转换和标点配置按实机留档。
 环境变量在 `/etc/environment`：`QT_IM_MODULE` / `SDL_IM_MODULE` / `GLFW_IM_MODULE` / `XMODIFIERS`；`GTK_IM_MODULE` 是注释掉的——GTK 应用走原生 text-input，不需要它。
 
@@ -251,6 +252,7 @@ fcitx5。`fcitx5/profile` 的留档默认输入法是 `pinyin`，该文件按运
 
 - `/etc/greetd/config.toml` — greeter 命令与会话用户（`vt=1`、`noctalia-greeter-session`）
 - `/etc/environment` — 输入法环境变量
+- `/etc/keyd/default.conf` — evdev 层 Caps Lock 映射（轻点 Esc / 按住 Ctrl，需 `sudo systemctl enable --now keyd`）
 - `/etc/pacman.conf` — multilib、blackarch（清华镜像 + `Required DatabaseOptional TrustedOnly`）、archlinuxcn、arch4edu（后两者继承全局签名策略）
 - `/etc/pam.d/greetd` — 末尾追加的 `pam_gnupg` 段（登录时把密码预置给 session 阶段，供 gpg-agent 自动解锁）
 - `/etc/systemd/system/clash-verge-service.service`、`/etc/systemd/system/kvm-nat-bypass-routes.service` + `/usr/local/sbin/kvm-nat-bypass-routes.sh`（后者用 `ip rule` 8800/8900 让 `192.168.122.0/24` 的 VM 流量绕开 mihomo TUN）
@@ -301,10 +303,12 @@ ctfdbg -q -p 9
 
 需要联网时两个命令都加 `-n`；默认断网命令不会加入联网沙箱。最后一个进程退出后沙箱结束，下次自动新建。升级前已运行的旧沙箱需要退出后重开。共享沙箱解决 PID 可见性，附加仍需满足系统 ptrace 权限。
 
+默认断网下仍保留 `LibcSearcher` 需要的 `libc.rip:443`：`ctfrun` 在 `/run/user/$UID` 建一个 Unix socket 宿主 helper，只放行 `CONNECT libc.rip:443` 并转发到本机 `127.0.0.1:7897` 代理；沙箱内通过临时 `PYTHONPATH` 的 `sitecustomize.py` 把 Python 对代理端口的连接接到该 Unix socket。不监听沙箱内 TCP，也不改变样本退出码；其它域名和直连一律失败，宿主代理未启动时退回完全断网（`LibcSearcher` 会报错）。
+
 | 参数 | 作用 | 代价 / 注意 |
 |---|---|---|
 | `--whitelist=$(pwd)` | 家目录换成空 tmpfs，只挂当前目录 | 看不到 `~/.ssh`、`~/.hermes`、`~/Documents` |
-| `--net=none`（默认） | 只留 loopback，需要联网时加 `-n` | 断网 |
+| `--net=none`（默认） | 只留 loopback；Python 经宿主代理仅放行 `libc.rip:443`（LibcSearcher 可用），需要完整联网时加 `-n` | 其它目标仍断网 |
 | `--private-tmp` / `--private-dev` | 私有 `/tmp`、精简 `/dev` | 样本写的临时文件退出即消失 |
 | `--nodbus` | 不给 session dbus | 剪贴板 / 通知 / secret service 都用不了 |
 | `--nosound` `--no3d` | 无音频 / 3D 设备 | — |
@@ -316,8 +320,8 @@ zsh 补全在 `local/completions/_ctfrun`（两个脚本共用，靠 `#compdef c
 
 系统目录（`/usr` `/lib` `/etc`）仍可见但只读——动态链接的程序必须读到 libc / ld.so 才能跑，把它们也藏起来程序根本起不来。
 
-安全性边界：和 docker 同一批内核机制（namespace + seccomp + caps），**挡不住内核 0day**；当前目录可写，别把唯一原件放进去跑；联网档下样本以你的网络身份对外发流量。
+安全性边界：和 docker 同一批内核机制（namespace + seccomp + caps），**挡不住内核 0day**；当前目录可写，别把唯一原件放进去跑；联网档下样本以你的网络身份对外发流量；默认断网档下样本仍可经宿主代理访问 `libc.rip`（仅此一个目标）。
 
-## Hermes gateway
+## Pi Telegram
 
-`systemd/user/hermes-gateway.service` 与 `.d/` 的四个 drop-in 均由 MANIFEST 管理：launch.conf 使用 `/usr/bin/hermes` wrapper，proxy.conf 配置 7897 代理，computer-use-wayland.conf 启用 Wayland，override.conf 保留 `OOMPolicy=continue`。
+`systemd/user/pi-telegram.service` 与 `.d/`（`proxy.conf` 配置 7897 代理 + `NODE_USE_ENV_PROXY=1`，`override.conf` 保留 `OOMPolicy=continue`）均由 MANIFEST 管理，已替代退役归档的 `hermes-gateway.service`。启动器位于 `local/bin/pi-telegram-daemon`，与全局 Pi Agent 配置隔离在 `~/.pi/telegram`。

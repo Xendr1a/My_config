@@ -3,7 +3,7 @@ name = "Desktop"
 version = "2.0.0"
 plugin_api = 52
 icon = "adjustments-horizontal"
-description = "Hyprland display profiles, desktop integration and My_config checks"
+description = "Hyprland display profiles, desktop integration and dotfiles checks"
 dependencies = ["python", "hyprland"]
 
 [[shortcut]]

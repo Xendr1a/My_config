@@ -44,9 +44,9 @@ with tempfile.TemporaryDirectory(prefix="mycfg-repo-binding.") as directory:
         "XDG_RUNTIME_DIR": str(run_dir), "TMPDIR": str(tmp), "LC_ALL": "C",
         "DBUS_SESSION_BUS_ADDRESS": f"unix:path={run_dir}/no-bus", "GSETTINGS_BACKEND": "keyfile",
     }
-    first = (tmp / "checkout one" / "My_config").resolve()
-    second = (tmp / "checkout two" / "My_config").resolve()
-    failed = (tmp / "checkout fail" / "My_config").resolve()
+    first = (tmp / "checkout one" / "dotfiles").resolve()
+    second = (tmp / "checkout two" / "dotfiles").resolve()
+    failed = (tmp / "checkout fail" / "dotfiles").resolve()
     for repo in (first, second, failed):
         copy_repo(repo)
     record = home / ".local/state/my_config/repo"
@@ -102,12 +102,12 @@ with tempfile.TemporaryDirectory(prefix="mycfg-repo-binding.") as directory:
     passed("重复安装保持记录，从 checkout 直接运行仍定位该 checkout")
 
     record.unlink()
-    compatibility = (home / "Projects/My_config").resolve()
+    compatibility = (home / "Projects/dotfiles").resolve()
     copy_repo(compatibility)
     fallback = workspace()
     assert fallback["state"] == "ok" and f"Target: {compatibility}" in fallback["text"]
     assert "Source: default path (legacy install)" in fallback["text"]
-    passed("旧安装没有记录时兼容默认 ~/Projects/My_config")
+    passed("旧安装没有记录时兼容默认 ~/Projects/dotfiles")
 
     install(first)
     override = workspace(override=second)
@@ -116,7 +116,7 @@ with tempfile.TemporaryDirectory(prefix="mycfg-repo-binding.") as directory:
     assert record.read_text() == f"repo={first}\n"
     passed("MYCONFIG_REPO 显式覆盖安装记录")
 
-    moved = (tmp / "checkout moved" / "My_config").resolve()
+    moved = (tmp / "checkout moved" / "dotfiles").resolve()
     moved.parent.mkdir()
     first.rename(moved)
     portal_live = home / ".config/xdg-desktop-portal/hyprland-portals.conf"
@@ -152,13 +152,13 @@ with tempfile.TemporaryDirectory(prefix="mycfg-repo-binding.") as directory:
         refused = install(failed, expected=1)
     finally:
         state_dir.chmod(0o700)
-    assert "无法写入 My_config 工作区记录" in refused.stderr
+    assert "无法写入 dotfiles 工作区记录" in refused.stderr
     assert record.read_text() == f"repo={moved}\n" and cli("portal-status")["synced"] is True
     install(failed)
     assert record.read_text() == f"repo={failed}\n"
     passed("记录写入失败保留旧绑定，修好后重试更新")
 
-    trailing = (tmp / "checkout trailing space " / "My_config ").resolve()
+    trailing = (tmp / "checkout trailing space " / "dotfiles ").resolve()
     copy_repo(trailing)
     install(trailing)
     assert record.read_text() == f"repo={trailing}\n"
@@ -181,7 +181,7 @@ with tempfile.TemporaryDirectory(prefix="mycfg-repo-binding.") as directory:
     marker.write_text("keep\n")
     refused = install(moved, expected=1)
     assert "绑定" not in refused.stdout
-    assert "无法写入 My_config 工作区记录" in refused.stderr and "必须是普通文件" in refused.stderr
+    assert "无法写入 dotfiles 工作区记录" in refused.stderr and "必须是普通文件" in refused.stderr
     assert record.is_dir() and marker.read_text() == "keep\n"
     assert not list(record.parent.glob(".repo.*")) and not list(record.glob(".repo.*"))
     assert "regular file" in cli("portal-status", expected=1)["error"]

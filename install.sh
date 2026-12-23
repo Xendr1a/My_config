@@ -20,32 +20,98 @@ for arg in "$@"; do
 done
 
 [ -f "$MANIFEST" ] || { echo "找不到 $MANIFEST"; exit 1; }
+# shellcheck source=tools/lib/manifest.sh
+source "$REPO/tools/lib/manifest.sh"
 
 # 安装记录是单行 repo=路径。换行路径无法往返，必须在复制文件前拒绝，
 # 避免装机返回成功却留下已装命令读不了的记录。
 case "$REPO" in
   *$'\n'*)
-    printf '无法记录 My_config 工作区：检出路径含换行：%q\n' "$REPO" >&2
+    printf '无法记录 dotfiles 工作区：检出路径含换行：%q\n' "$REPO" >&2
     echo '单行安装记录不能保存换行路径；请把仓库移到不含换行的路径后重试。' >&2
     exit 2
     ;;
 esac
 
 root_cmds=()
+state_policy_drifts=()
 count_user=0
 count_root=0
 greetd_changed=0
 
-while IFS=$'\t' read -r src dst mode desc extra || [[ -n "$src" ]]; do
-  case "${src:-}" in ''|'#'*) continue ;; esac
-  [[ -e "$REPO/$src" && ( "$dst" == '~/'* || "$dst" == /* ) && ( "$mode" == user || "$mode" == root ) ]] || {
-    printf '无效 MANIFEST 条目：%s\n' "$src" >&2
+install_file_atomic() {
+  local src_path="$1"
+  local dst_path="$2"
+  local rel_src="$3"
+  local dst_dir dst_base tmp_dst rc src_mode dst_mode
+
+  # 目标若是真实目录，直接报错，不往目录里写也不覆盖目录。
+  if [[ -d "$dst_path" && ! -L "$dst_path" ]]; then
+    printf '目标路径是目录，拒绝覆盖文件：%s -> %s\n' "$rel_src" "$dst_path" >&2
+    return 1
+  fi
+
+  # 仅对普通文件比较内容与权限：完全一致时跳过写入，避免无意义触发
+  # Hyprland / Kitty / Alacritty 等配置热重载。
+  if [[ ! -L "$src_path" && ! -L "$dst_path" && -f "$dst_path" ]] && cmp -s -- "$src_path" "$dst_path"; then
+    src_mode=$(stat -c '%a' -- "$src_path")
+    dst_mode=$(stat -c '%a' -- "$dst_path")
+    if [[ "$src_mode" == "$dst_mode" ]]; then
+      echo "same  $rel_src  ->  $dst_path"
+      return 0
+    fi
+  fi
+
+  dst_dir=$(dirname -- "$dst_path")
+  dst_base=$(basename -- "$dst_path")
+  # 同目录暂存再 mv -fT 原子 rename，避免监听进程读到原地截断的半截文件。
+  tmp_dst=$(mktemp "$dst_dir/.${dst_base}.install.XXXXXX") || return $?
+  rc=0
+  cp -aT -- "$src_path" "$tmp_dst" || rc=$?
+  if [[ "$rc" -ne 0 ]]; then
+    rm -f -- "$tmp_dst" || true
+    return "$rc"
+  fi
+  mv -fT -- "$tmp_dst" "$dst_path" || rc=$?
+  if [[ "$rc" -ne 0 ]]; then
+    rm -f -- "$tmp_dst" || true
+    return "$rc"
+  fi
+  echo "copy  $rel_src  ->  $dst_path"
+}
+
+while IFS= read -r line || [[ -n "$line" ]]; do
+  parse_rc=0
+  manifest_parse_line "$line" || parse_rc=$?
+  if [[ "$parse_rc" -eq 2 ]]; then continue; fi
+  if [[ "$parse_rc" -ne 0 ]]; then
+    printf '无效 MANIFEST 条目：%s\n' "$MANIFEST_ERR" >&2
     exit 1
-  }
-  dst_exp="${dst/#\~/$HOME}"
+  fi
+  src="$MANIFEST_SRC"
+  dst="$MANIFEST_DST"
+  mode="$MANIFEST_MODE"
+  desc="$MANIFEST_DESC"
+  extra="$MANIFEST_EXTRA"
+  if [[ ! -e "$REPO/$src" ]]; then
+    printf '无效 MANIFEST 条目（源文件不存在）：%s\n' "$src" >&2
+    exit 1
+  fi
+  if [[ "$extra" == mirror && ! -d "$REPO/$src" ]]; then
+    printf '无效 MANIFEST 条目（mirror 仅适用于目录）：%s\n' "$src" >&2
+    exit 1
+  fi
+  dst_exp="$(manifest_expand_dst "$dst")"
   # 状态快照只初始化缺失文件；明确恢复时才覆盖已有 GUI / 输入法选择。
   if [[ "${extra:-}" == state && "$RESTORE_STATE" -eq 0 && ( -e "$dst_exp" || -L "$dst_exp" ) ]]; then
     echo "保留  $src  ->  $dst_exp（已有运行状态）"
+    case "$src" in
+      pi/agents/*.md|pi/settings.json|pi-telegram/settings.json)
+        if [[ -f "$dst_exp" ]] && ! cmp -s -- "$REPO/$src" "$dst_exp"; then
+          state_policy_drifts+=("$src -> $dst_exp")
+        fi
+        ;;
+    esac
     continue
   fi
   if [ "$mode" = "root" ]; then
@@ -72,11 +138,24 @@ while IFS=$'\t' read -r src dst mode desc extra || [[ -n "$src" ]]; do
     mkdir -p "$(dirname "$dst_exp")"
     if [ -d "$REPO/$src" ]; then
       mkdir -p "$dst_exp"
-      cp -a "$REPO/$src/." "$dst_exp/"
-      echo "copy  $src  ->  $dst_exp/"
+      if command -v rsync >/dev/null 2>&1; then
+        if [[ "$extra" == mirror ]]; then
+          rsync -a --delete --exclude '__pycache__' -- "$REPO/$src/" "$dst_exp/"
+          echo "sync  $src  ->  $dst_exp/ (mirror)"
+        else
+          rsync -a --exclude '__pycache__' -- "$REPO/$src/" "$dst_exp/"
+          echo "sync  $src  ->  $dst_exp/"
+        fi
+      else
+        if [[ "$extra" == mirror ]]; then
+          # 无 rsync 时对 mirror 目录按原路径清理旧文件再复制，保持语义一致
+          find "$dst_exp" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+        fi
+        cp -a "$REPO/$src/." "$dst_exp/"
+        echo "copy  $src  ->  $dst_exp/"
+      fi
     else
-      cp -aT -- "$REPO/$src" "$dst_exp"
-      echo "copy  $src  ->  $dst_exp"
+      install_file_atomic "$REPO/$src" "$dst_exp" "$src"
     fi
   else
     echo "计划  $src  ->  $dst_exp"
@@ -85,6 +164,15 @@ done < "$MANIFEST"
 
 echo
 echo "user 条目 $count_user 个，root 条目 $count_root 个。"
+
+if [[ "${#state_policy_drifts[@]}" -gt 0 ]]; then
+  echo
+  echo "提示：以下受保护的 state 策略/角色文件与仓库模板存在差异（未自动覆盖）："
+  for item in "${state_policy_drifts[@]}"; do
+    echo "  - $item"
+  done
+  echo "请用 diff -u 核对并按需定向合并，或确认后运行 install.sh --apply --restore-state。"
+fi
 
 # 首次安装只补齐缺失的 MIME 键；已有用户选择和其他 MIME 组保持原样。
 mime_helper="$REPO/local/bin/mycfg-desktop"
@@ -110,7 +198,7 @@ if [ "$APPLY" -eq 1 ]; then
     echo "绑定  $REPO  ->  $record"
   else
     if [ -n "${staged:-}" ]; then rm -f -- "$staged" || true; fi
-    echo "无法写入 My_config 工作区记录：$record" >&2
+    echo "无法写入 dotfiles 工作区记录：$record" >&2
     echo "记录必须是普通文件；若该路径是目录或链接，请先备份并移走后重试。" >&2
     echo "也可在命令环境中设置 MYCONFIG_REPO=$REPO（安装记录仍需修复）。" >&2
     exit 1
@@ -123,6 +211,7 @@ if [ "$count_root" -gt 0 ]; then
   for c in "${root_cmds[@]}"; do echo "$c"; done
   echo "sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=leds"
   echo "sudo systemctl daemon-reload"
+  echo "sudo systemctl enable --now keyd"
 fi
 
 if [ "$greetd_changed" -eq 1 ]; then

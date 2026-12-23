@@ -1,0 +1,8 @@
+{
+  "reviewer": "auto",
+  "provider": "magpie",
+  "model": "rainyun/deepseek-v4.1-flash-1214",
+  "thinkingLevel": "low",
+  "maxAutoApproveRisk": "medium",
+  "strictAutoReview": true
+}

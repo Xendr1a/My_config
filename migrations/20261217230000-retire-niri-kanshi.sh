@@ -123,7 +123,10 @@ cat <<'EOF'
   3) 按顺序卸载退役软件包：
      yay -Rns niri-screenshare
      sudo pacman -Rns niri kanshi xwayland-satellite swaybg xdg-desktop-portal-wlr xdg-desktop-portal-gnome satty
-     说明：xdg-desktop-portal-gnome 会连带移除 nautilus 及其独有依赖（文件管理器统一使用 Luciole）；
-     grim/slurp 随 xdg-desktop-portal-wlr 移除。
+     说明：xdg-desktop-portal-gnome 会连带移除 nautilus 及其独有依赖（文件管理器统一使用 Luciole）。
+     注意：grim/slurp 不是退役包，而是 xdg-desktop-portal-hyprland Screenshot 后端的依赖
+     （grim 必需，slurp 用于交互选区），必须保留；若曾被一并移除，请手动装回并重启 Portal：
+       sudo pacman -S --needed grim slurp
+       systemctl --user restart xdg-desktop-portal-hyprland.service xdg-desktop-portal.service
   4) 保留 /home/srk/Projects/niri 的构建依赖（rustup、base-devel、clang、lld 等）；不要运行 pacman -Rns $(pacman -Qdtq)。
 EOF

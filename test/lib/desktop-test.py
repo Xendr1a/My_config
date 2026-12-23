@@ -456,8 +456,14 @@ def main(tmp):
     shell_state = tomllib.loads((home / ".local/state/noctalia/settings.toml").read_text())
     repo_state = tomllib.loads((root / "noctalia/settings.toml").read_text())
     builtin_templates = shell_state["theme"]["templates"]["builtin_ids"]
-    assert shell_state["theme"]["source"] == "custom"
+    assert shell_state["theme"]["source"] == "builtin"
+    assert shell_state["theme"]["builtin"] == "Tokyo-Night"
     assert shell_state["theme"]["custom_palette"] == "GitHub-Cobalt"
+    assert shell_state["shell"]["polkit_agent"] is True
+    assert shell_state["shell"]["screenshot"]["annotate"] is True
+    assert shell_state["shell"]["screenshot"]["confirm_region"] is True
+    assert shell_state["shell"]["screenshot"]["save_to_file"] is False
+    assert shell_state["shell"]["screenshot"]["skip_annotate_on_copy_save"] is True
     assert {"hyprland", "kitty"} <= set(builtin_templates)
     assert "niri" not in builtin_templates and "foot" not in builtin_templates
     assert "niri" not in repo_state["theme"]["templates"]["builtin_ids"]
@@ -498,9 +504,9 @@ def main(tmp):
         "hypr/monitors.lua\t~/.config/hypr/monitors.lua\tuser\tdisplay\n"
         "xdg-desktop-portal/hyprland-portals.conf\t~/.config/xdg-desktop-portal/hyprland-portals.conf\tuser\tportal\n"
     )
-    for file in ("tools/check-sync.sh", "tool/mycfg-pkgs", "tool/mycfg-migrate"):
+    for file in ("tools/check-sync.sh", "tools/lib/manifest.sh", "tool/mycfg-pkgs", "tool/mycfg-migrate"):
         target = repo / file
-        target.parent.mkdir(exist_ok=True)
+        target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(root / file, target)
     (repo / "packages").mkdir()
     (repo / "migrations").mkdir()
@@ -610,6 +616,21 @@ def main(tmp):
     # Read-only Hyprland portal inspector tests
     descriptors = tmp / "portals"
     descriptors.mkdir()
+    portal_backends = {
+        "org.freedesktop.impl.portal.desktop.gtk": [
+            "org.freedesktop.impl.portal.FileChooser",
+            "org.freedesktop.impl.portal.Access",
+            "org.freedesktop.impl.portal.Notification",
+        ],
+        "org.freedesktop.impl.portal.desktop.luciole": [
+            "org.freedesktop.impl.portal.FileChooser",
+        ],
+        "org.freedesktop.impl.portal.desktop.hyprland": [
+            "org.freedesktop.impl.portal.ScreenCast",
+            "org.freedesktop.impl.portal.Screenshot",
+            "org.freedesktop.impl.portal.GlobalShortcuts",
+        ],
+    }
     for name, interfaces in {
         "gtk": ("FileChooser", "Access", "Notification"),
         "luciole": ("FileChooser",),
@@ -618,31 +639,114 @@ def main(tmp):
         qualified = ";".join(f"org.freedesktop.impl.portal.{item}" for item in interfaces)
         (descriptors / f"{name}.portal").write_text(
             f"[portal]\nDBusName=org.freedesktop.impl.portal.desktop.{name}\nInterfaces={qualified};\n")
+    backend_file = tmp / "portal-backends.json"
+    def write_backends(mapping):
+        backend_file.write_text(json.dumps(mapping))
+    write_backends(portal_backends)
+    portal_bin = tmp / "portal-bin"
+    portal_bin.mkdir()
+    (portal_bin / "python3").symlink_to(sys.executable)
+    (portal_bin / "busctl").symlink_to(bin_dir / "busctl")
+    def set_tool(name, present):
+        path = portal_bin / name
+        if present:
+            path.write_text("#!/bin/sh\nexit 0\n")
+            path.chmod(0o755)
+        else:
+            path.unlink(missing_ok=True)
+    set_tool("grim", True)
+    set_tool("slurp", True)
+    default_path = env["PATH"]
+    env["PATH"] = str(portal_bin)
     p = cli("portal-status")
     assert p["file"] == "xdg-desktop-portal/hyprland-portals.conf"
     assert p["default"] == "hyprland;gtk;" and p["synced"] is True
     assert p["running"] is True and p["requests"] is True and p["sessions"] is True
     by_iface = {item["name"]: item for item in p["interfaces"]}
     assert by_iface["FileChooser"]["configured"] == "luciole;gtk;"
+    assert by_iface["FileChooser"]["installed"] == ["gtk", "luciole"]
     assert by_iface["FileChooser"]["available"] == ["gtk", "luciole"]
+    assert by_iface["FileChooser"]["runtime"] == ["gtk", "luciole"]
     assert by_iface["ScreenCast"]["configured"] == "hyprland;"
     assert by_iface["ScreenCast"]["available"] == ["hyprland"]
+    assert by_iface["ScreenCast"]["runtime"] == ["hyprland"]
     assert by_iface["Screenshot"]["configured"] == "hyprland;"
+    assert by_iface["Screenshot"]["installed"] == ["hyprland"]
+    assert by_iface["Screenshot"]["available"] == ["hyprland"]
+    assert by_iface["Screenshot"]["runtime"] == ["hyprland"]
+    assert p["providers"]["hyprland"]["running"] is True
+    assert "Screenshot" in p["providers"]["hyprland"]["interfaces"]
+    assert p["screenshot"]["backend"] == "hyprland"
+    assert p["screenshot"]["backend_running"] is True
+    assert p["screenshot"]["backend_exports_interface"] is True
+    assert p["screenshot"]["grim"] is True and p["screenshot"]["slurp"] is True
+    assert p["screenshot"]["missing"] == []
+    assert p["screenshot"]["ready"] is True and p["screenshot"]["interactive_ready"] is True
     assert by_iface["GlobalShortcuts"]["configured"] == "hyprland;"
     assert by_iface["Access"]["configured"] == "gtk;"
     assert by_iface["Notification"]["configured"] == "gtk;"
+    passed("运行时 D-Bus introspection 与 grim/slurp 探测确认 Portal Screenshot 可用")
 
+    without_screenshot = dict(portal_backends)
+    without_screenshot["org.freedesktop.impl.portal.desktop.hyprland"] = [
+        "org.freedesktop.impl.portal.ScreenCast",
+        "org.freedesktop.impl.portal.GlobalShortcuts",
+    ]
+    write_backends(without_screenshot)
+    p = cli("portal-status")
+    screenshot = next(item for item in p["interfaces"] if item["name"] == "Screenshot")
+    assert screenshot["installed"] == ["hyprland"]
+    assert screenshot["available"] == [] and screenshot["runtime"] == []
+    assert p["screenshot"]["backend_running"] is True
+    assert p["screenshot"]["backend_exports_interface"] is False
+    assert p["screenshot"]["ready"] is False
+    assert "does not export org.freedesktop.impl.portal.Screenshot" in p["screenshot"]["reason"]
+    passed("运行中的后端未导出 Screenshot 时覆盖静态 .portal 误报")
+
+    write_backends(portal_backends)
+    set_tool("grim", False)
+    set_tool("slurp", False)
+    p = cli("portal-status")
+    screenshot = next(item for item in p["interfaces"] if item["name"] == "Screenshot")
+    assert screenshot["available"] == [] and screenshot["runtime"] == ["hyprland"]
+    assert p["screenshot"]["grim"] is False and p["screenshot"]["slurp"] is False
+    assert p["screenshot"]["missing"] == ["grim", "slurp"]
+    assert p["screenshot"]["ready"] is False and p["screenshot"]["interactive_ready"] is False
+    assert "grim is not installed" in p["screenshot"]["reason"]
+    passed("grim/slurp 缺失时 Screenshot 不可用并报告缺失依赖")
+
+    inactive = {key: value for key, value in portal_backends.items()
+                if key != "org.freedesktop.impl.portal.desktop.hyprland"}
+    write_backends(inactive)
+    set_tool("grim", True)
+    p = cli("portal-status")
+    screenshot = next(item for item in p["interfaces"] if item["name"] == "Screenshot")
+    assert screenshot["available"] == ["hyprland"] and screenshot["runtime"] == []
+    assert p["screenshot"]["backend_running"] is False
+    assert p["screenshot"]["ready"] is True and p["screenshot"]["interactive_ready"] is False
+    assert p["screenshot"]["missing"] == ["slurp"]
+    assert "slurp" in p["screenshot"]["interactive_reason"]
+    set_tool("grim", False)
+    p = cli("portal-status")
+    screenshot = next(item for item in p["interfaces"] if item["name"] == "Screenshot")
+    assert screenshot["available"] == [] and p["screenshot"]["ready"] is False
+    passed("未运行的 activatable 后端回退静态声明，hyprland 缺 grim 仍判定不可用")
+
+    write_backends(portal_backends)
+    set_tool("grim", True)
+    set_tool("slurp", True)
     (tmp / "portal-stopped").touch()
     stopped = cli("portal-status")
     assert stopped["running"] is False and stopped["requests"] is None and stopped["sessions"] is None
     (tmp / "portal-stopped").unlink()
+    env["PATH"] = default_path
 
     portal.write_text(base_portal + "# drift\n")
     assert cli("portal-status")["synced"] is False
     portal.write_text("[other]\nfoo=bar\n")
     assert "[preferred]" in cli("portal-status", ok=False)["error"]
     portal.write_text(base_portal)
-    passed("只读 Hyprland Portal 检查覆盖路由、已装提供者、运行状态与漂移校验")
+    passed("只读 Hyprland Portal 检查覆盖路由、运行时接口探测、运行状态与漂移校验")
 
     # Full MIME tests (preserved intact for install.sh)
     mime_defaults(tmp, home, env, cli)
