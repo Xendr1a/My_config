@@ -37,7 +37,7 @@ _ctfrun() {
     (( npos == 0 )) && cands+=(
       '-n[放开网络：共享宿主网络栈，样本可联网（默认断网）]'
       '--net[放开网络：同 -n]'
-      '--no-net[完全断网（默认）]'
+      '--no-net[断网（默认；ctfrun 放行 Python 访问 libc.rip）]'
       '-h[用法]'
       '--help[用法]'
     )

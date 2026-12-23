@@ -66,6 +66,12 @@ enable_ddcutil = true
 [calendar]
 enabled = true
 
+[control_center.calendar]
+show_events_card = false
+
+[control_center.media]
+show_visualizer = false
+
 [desktop_widgets]
 schema_version = 2
 widget_order = []
@@ -123,7 +129,8 @@ widget_order = [
     "lockscreen-login-box@eDP-1",
     "lockscreen-login-box@DP-1",
     "lockscreen-widget-0000000000000001",
-    "lockscreen-widget-0000000000000002"
+    "lockscreen-widget-0000000000000002",
+    "lockscreen-login-box@FALLBACK"
 ]
 
     [lockscreen_widgets.grid]
@@ -189,14 +196,43 @@ widget_order = [
         show_unlock_hint = true
         show_weather = true
 
+    [lockscreen_widgets.widget."lockscreen-login-box@FALLBACK"]
+    box_height = 196.0
+    box_width = 810.0
+    cx = 960.0
+    cy = 898.0
+    output = "FALLBACK"
+    placement_height = 1080.0
+    placement_width = 1920.0
+    rotation = 0.0
+    type = "login_box"
+
+        [lockscreen_widgets.widget."lockscreen-login-box@FALLBACK".settings]
+        background_color = "surface_container"
+        background_opacity = 0.88
+        background_radius = 12.0
+        center_password_text = false
+        input_opacity = 1.0
+        input_radius = 6.0
+        layout = "regular"
+        show_caps_lock = true
+        show_keyboard_layout = true
+        show_login_button = true
+        show_media = true
+        show_media_controls = true
+        show_password_reveal = true
+        show_session_buttons = true
+        show_unlock_hint = true
+        show_weather = true
+
     [lockscreen_widgets.widget."lockscreen-login-box@eDP-1"]
     box_height = 196.0
     box_width = 810.0
-    cx = 960.5800170898438
-    cy = 989.3924560546875
+    cx = 896.5413818359375
+    cy = 923.4329833984375
     output = "eDP-1"
-    placement_height = 1200.0
-    placement_width = 1920.0
+    placement_height = 1120.0
+    placement_width = 1792.0
     rotation = 0.0
     type = "login_box"
 
@@ -267,6 +303,7 @@ external_ip_enabled = true
 launch_apps_as_systemd_services = true
 panel_anchor_bar = "default"
 password_style = "random"
+polkit_agent = true
 screen_time_enabled = true
 
     [shell.greeter_sync]
@@ -281,19 +318,22 @@ screen_time_enabled = true
     transparency_mode = "glass"
 
     [shell.screenshot]
-    annotate = false
+    annotate = true
+    confirm_region = true
     directory = "/home/srk/Pictures/Screenshots"
-    remember_last_region = true
+    remember_last_region = false
+    save_to_file = false
     show_cursor = true
+    skip_annotate_on_copy_save = true
 
     [shell.window_switcher]
     mru = true
 
 [theme]
 builtin = "Tokyo-Night"
-community_palette = "Doomed"
+community_palette = "Atuel"
 custom_palette = "GitHub-Cobalt"
-source = "custom"
+source = "builtin"
 wallpaper_scheme = "faithful"
 
     [theme.templates]
@@ -309,19 +349,19 @@ transition_on_startup = true
     interval_seconds = 600
 
     [wallpaper.default]
-    path = "/home/srk/Pictures/wallhaven/wallhaven-6lwr2x.jpg"
+    path = "/home/srk/Pictures/wallhaven/wallhaven-5yrk28.png"
 
     [wallpaper.last]
-    path = "/home/srk/Pictures/wallhaven/wallhaven-6lwr2x.jpg"
+    path = "/home/srk/Pictures/wallhaven/wallhaven-5yrk28.png"
 
     [wallpaper.monitors.DP-1]
-    path = "/home/srk/Pictures/wallhaven/wallhaven-6lwr2x.jpg"
+    path = "/home/srk/Pictures/wallhaven/wallhaven-5yrk28.png"
 
     [wallpaper.monitors.DP-2]
     path = "/home/srk/Pictures/wallhaven/wallhaven-ml2638.png"
 
     [wallpaper.monitors.eDP-1]
-    path = "/home/srk/Pictures/wallhaven/wallhaven-3qrdr6.jpg"
+    path = "/home/srk/Pictures/wallhaven/wallhaven-po73kp.png"
 
 [widget.battery]
 display_mode = "graphic"
@@ -343,4 +383,3 @@ show_label = false
 
 [widget.workspaces]
 change_color_on_hover = false
-show_labels = false

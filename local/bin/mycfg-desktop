@@ -15,7 +15,7 @@ from storage import Problem, Workspace, run
 
 
 def arguments():
-    parser = argparse.ArgumentParser(description="My_config desktop management (JSON output)")
+    parser = argparse.ArgumentParser(description="dotfiles desktop management (JSON output)")
     commands = parser.add_subparsers(dest="command", required=True)
     for name, help_text in (
         ("display-status", "read live Hyprland outputs, active profile and workspace layout"),

@@ -18,6 +18,7 @@ PORTAL_INTERFACES = (
 PREFIX = "org.freedesktop.impl.portal."
 PORTAL_BUS = "org.freedesktop.portal.Desktop"
 PORTAL_PATH = "/org/freedesktop/portal/desktop"
+PORTAL_OBJECT_PATH = "/org/freedesktop/portal/desktop"
 MIME_TYPES = {
     "application/pdf": "PDF document",
     "image/png": "PNG image",
@@ -99,9 +100,9 @@ def set_key(text, section, key, value):
     return candidate
 
 
-def available_portals():
+def portal_descriptors():
     root = Path(os.environ.get("XDG_DESKTOP_PORTAL_DIR", "/usr/share/xdg-desktop-portal/portals"))
-    providers = {interface: [] for interface in PORTAL_INTERFACES}
+    descriptors = {}
     errors = []
     for file in sorted(root.glob("*.portal")):
         try:
@@ -109,12 +110,26 @@ def available_portals():
         except (OSError, ValueError, configparser.Error) as error:
             errors.append(f"{file.name}：{error}")
             continue
-        if not descriptor.get("portal", "DBusName", fallback=""):
+        bus_name = descriptor.get("portal", "DBusName", fallback="").strip()
+        if not bus_name:
             continue
-        interfaces = descriptor.get("portal", "Interfaces", fallback="").split(";")
-        for interface in providers:
-            if PREFIX + interface in interfaces:
-                providers[interface].append(file.stem)
+        interfaces = []
+        for entry in descriptor.get("portal", "Interfaces", fallback="").split(";"):
+            entry = entry.strip()
+            if entry.startswith(PREFIX):
+                interface = entry[len(PREFIX):]
+                if interface in PORTAL_INTERFACES and interface not in interfaces:
+                    interfaces.append(interface)
+        descriptors[file.stem] = {"bus": bus_name, "interfaces": interfaces}
+    return descriptors, errors
+
+
+def available_portals():
+    descriptors, errors = portal_descriptors()
+    providers = {interface: [] for interface in PORTAL_INTERFACES}
+    for name, descriptor in descriptors.items():
+        for interface in descriptor["interfaces"]:
+            providers[interface].append(name)
     return providers, errors
 
 
@@ -125,13 +140,15 @@ def configured_portal(text):
     return parsed["preferred"]
 
 
-def portal_runtime():
-    def bus(*args):
-        return run("busctl", "--user", "--no-pager", "--auto-start=no", "--timeout=1s",
-                   *args, timeout=1.5).stdout.strip()
+def portal_bus(*args):
+    return run("busctl", "--user", "--no-pager", "--auto-start=no", "--timeout=1s",
+               *args, timeout=1.5).stdout.strip()
 
+
+def portal_runtime():
     def daemon(method, name):
-        return bus("call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", method, "s", name)
+        return portal_bus("call", "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                          "org.freedesktop.DBus", method, "s", name)
 
     result = {"running": None, "requests": None, "sessions": None}
     try:
@@ -144,7 +161,7 @@ def portal_runtime():
         owner = match[1]
         result["running"] = True
         try:
-            paths = bus("--list", "tree", owner).splitlines()
+            paths = portal_bus("--list", "tree", owner).splitlines()
             result["requests"] = any(path.startswith(PORTAL_PATH + "/request/") for path in paths)
             result["sessions"] = any(path.startswith(PORTAL_PATH + "/session/") for path in paths)
         except Problem:
@@ -154,24 +171,147 @@ def portal_runtime():
     return result
 
 
+def portal_backend_runtime(descriptors):
+    runtime = {}
+    for name, descriptor in descriptors.items():
+        bus_name = descriptor["bus"]
+        entry = {
+            "bus": bus_name,
+            "running": False,
+            "interfaces": [],
+            "declared": descriptor["interfaces"],
+        }
+        try:
+            owner = portal_bus("call", "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                               "org.freedesktop.DBus", "NameHasOwner", "s", bus_name)
+        except (Problem, ValueError) as error:
+            entry["error"] = str(error)
+            runtime[name] = entry
+            continue
+        if owner != "b true":
+            runtime[name] = entry
+            continue
+        entry["running"] = True
+        try:
+            output = portal_bus("introspect", bus_name, PORTAL_OBJECT_PATH)
+        except (Problem, ValueError) as error:
+            entry["error"] = str(error)
+        else:
+            interfaces = []
+            for line in output.splitlines():
+                match = re.match(r"^\s*(\S+)\s+interface\b", line)
+                if not match or not match.group(1).startswith(PREFIX):
+                    continue
+                interface = match.group(1)[len(PREFIX):]
+                if interface in PORTAL_INTERFACES and interface not in interfaces:
+                    interfaces.append(interface)
+            entry["interfaces"] = interfaces
+        runtime[name] = entry
+    return runtime
+
+
+def portal_provider_available(name, interface, descriptor, backend_runtime, tools):
+    entry = backend_runtime.get(name, {})
+    if entry.get("running"):
+        exported = interface in entry.get("interfaces", [])
+        if name == "hyprland" and interface == "Screenshot":
+            return exported and tools["grim"]
+        return exported
+    if interface not in descriptor["interfaces"]:
+        return False
+    if name == "hyprland" and interface == "Screenshot":
+        return tools["grim"]
+    return True
+
+
+def screenshot_status(chosen, descriptors, backend_runtime, tools):
+    configured = chosen.get(PREFIX + "Screenshot", chosen.get("default", ""))
+    preference = [item.strip() for item in configured.split(";") if item.strip()]
+    backend = next((name for name in preference
+                    if name in descriptors and "Screenshot" in descriptors[name]["interfaces"]), None)
+    result = {
+        "configured": configured,
+        "backend": backend,
+        "backend_running": False,
+        "backend_exports_interface": False,
+        "grim": tools["grim"],
+        "slurp": tools["slurp"],
+        "ready": False,
+        "interactive_ready": False,
+        "missing": [],
+        "reason": "",
+    }
+    if backend is None:
+        result["reason"] = "no configured provider declares org.freedesktop.impl.portal.Screenshot"
+        return result
+    entry = backend_runtime.get(backend, {})
+    running = bool(entry.get("running"))
+    exported = bool(running and "Screenshot" in entry.get("interfaces", []))
+    result["backend_running"] = running
+    result["backend_exports_interface"] = exported
+    missing = []
+    if backend == "hyprland":
+        if not tools["grim"]:
+            missing.append("grim")
+        if not tools["slurp"]:
+            missing.append("slurp")
+    result["missing"] = missing
+    if backend == "hyprland":
+        backend_ok = exported if running else tools["grim"]
+        ready = backend_ok and tools["grim"]
+        interactive_ready = ready and tools["slurp"]
+    else:
+        ready = exported if running else True
+        interactive_ready = ready
+    result["ready"] = ready
+    result["interactive_ready"] = interactive_ready
+    reasons = []
+    if running and not exported:
+        reasons.append(f"{backend} is running but does not export org.freedesktop.impl.portal.Screenshot")
+        if backend == "hyprland" and tools["grim"]:
+            reasons.append("restart xdg-desktop-portal-hyprland to register the Screenshot interface")
+    if backend == "hyprland":
+        if not tools["grim"]:
+            reasons.append("grim is not installed")
+        if not tools["slurp"]:
+            reasons.append("slurp is not installed")
+    if not ready:
+        result["reason"] = "; ".join(reasons) or f"{backend} backend is unavailable"
+    elif not interactive_ready:
+        result["interactive_reason"] = "; ".join(reasons) or "interactive selection is unavailable"
+    return result
+
+
 def portal_status(workspace):
-    providers, errors = available_portals()
+    descriptors, errors = portal_descriptors()
     _, _, current, repo = paired(workspace, PORTAL)
     chosen = configured_portal(current)
     runtime = portal_runtime()
+    backend_runtime = portal_backend_runtime(descriptors)
+    tools = {"grim": which("grim") is not None, "slurp": which("slurp") is not None}
+    interfaces = []
+    for interface in PORTAL_INTERFACES:
+        installed = [name for name, descriptor in descriptors.items()
+                     if interface in descriptor["interfaces"]]
+        active = [name for name, entry in backend_runtime.items()
+                  if entry.get("running") and interface in entry.get("interfaces", [])]
+        available = [name for name, descriptor in descriptors.items()
+                     if portal_provider_available(name, interface, descriptor, backend_runtime, tools)]
+        interfaces.append({
+            "name": interface,
+            "configured": chosen.get(PREFIX + interface, ""),
+            "installed": installed,
+            "available": available,
+            "runtime": active,
+        })
     return {
         "file": PORTAL,
-        "interfaces": [
-            {
-                "name": interface,
-                "configured": chosen.get(PREFIX + interface, ""),
-                "available": providers[interface],
-            }
-            for interface in PORTAL_INTERFACES
-        ],
+        "interfaces": interfaces,
         "default": chosen.get("default", ""),
         "synced": current == repo,
         "provider_errors": errors,
+        "providers": backend_runtime,
+        "screenshot": screenshot_status(chosen, descriptors, backend_runtime, tools),
         **runtime,
     }
 
@@ -427,7 +567,7 @@ def maintenance(workspace):
                 elif code == 0 and out:
                     state = "attention"
             if code == 1 and not error:
-                if (label == "Sync check" and re.search(r"^一致 \d+ / 有差异 \d+ / 实机缺失 \d+$", out, re.M)
+                if (label == "Sync check" and re.search(r"^一致 \d+ /(?: 状态漂移 \d+ / 实机额外 \d+ /)? 有差异 \d+ / 实机缺失 \d+$", out, re.M)
                         or label == "Packages" and re.search(r"^包：缺 [1-9]\d*，", out, re.M)):
                     state = "attention"
             if label == "Sync check":

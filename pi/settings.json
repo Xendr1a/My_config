@@ -1,0 +1,148 @@
+{
+  "$schema": "https://pi.dev/schemas/settings.schema.json",
+  "defaultTools": ["+codemode"],
+  "extensions": ["-builtin:mcp"],
+  "enabledModels": [
+    "deepseek/deepseek-flash",
+    "deepseek/deepseek-v4-pro",
+    "google/gemini-4-argon",
+    "google/gemini-4-carbon",
+    "google/gemini-4-hydrogen",
+    "google/gemini-4-neon",
+    "google/gemini-helium",
+    "opencode-go/claude-haiku-5-5",
+    "opencode-go/deepseek-v4.1-flash",
+    "opencode-go/deepseek-v4.1-flash-fast",
+    "opencode-go/glm-5.3",
+    "opencode-go/glm-5.3-flash",
+    "opencode-go/kimi-k3.1-pro",
+    "opencode-go/muse-ember-1.1",
+    "rainyun/deepseek-v4.1-flash-1214",
+    "magpie/codex/gpt-6-luna",
+    "magpie/rainyun/deepseek-v4.1-flash-1214"
+  ],
+  "compaction": {
+    "enabled": true,
+    "reserveTokens": 32768,
+    "keepRecentTokens": 20000,
+    "modelOverrides": {
+      "deepseek/deepseek-flash": { "reserveTokens": 400000, "keepRecentTokens": 80000 },
+      "deepseek/deepseek-v4-pro": { "reserveTokens": 400000, "keepRecentTokens": 80000 },
+      "google/gemini-4-argon": { "reserveTokens": 419430, "keepRecentTokens": 80000 },
+      "google/gemini-4-carbon": { "reserveTokens": 419430, "keepRecentTokens": 80000 },
+      "google/gemini-4-hydrogen": { "reserveTokens": 419430, "keepRecentTokens": 80000 },
+      "google/gemini-4-neon": { "reserveTokens": 419430, "keepRecentTokens": 80000 },
+      "google/gemini-helium": { "reserveTokens": 419430, "keepRecentTokens": 80000 },
+      "opencode-go/claude-haiku-5-5": { "reserveTokens": 400000, "keepRecentTokens": 80000 },
+      "opencode-go/deepseek-v4.1-flash": { "reserveTokens": 400000, "keepRecentTokens": 80000 },
+      "opencode-go/deepseek-v4.1-flash-fast": { "reserveTokens": 400000, "keepRecentTokens": 80000 },
+      "opencode-go/glm-5.3": { "reserveTokens": 400000, "keepRecentTokens": 80000 },
+      "opencode-go/glm-5.3-flash": { "reserveTokens": 400000, "keepRecentTokens": 80000 },
+      "opencode-go/kimi-k3.1-pro": { "reserveTokens": 419430, "keepRecentTokens": 80000 },
+      "opencode-go/muse-ember-1.1": { "reserveTokens": 419430, "keepRecentTokens": 80000 },
+      "rainyun/deepseek-v4.1-flash-1214": { "reserveTokens": 400000, "keepRecentTokens": 80000 },
+      "magpie/rainyun/deepseek-v4.1-flash-1214": { "reserveTokens": 419430, "keepRecentTokens": 80000 },
+      "magpie/codex/gpt-6-luna": { "reserveTokens": 108800, "keepRecentTokens": 40000 },
+      "magpie/codex/gpt-5.6-luna": { "reserveTokens": 108800, "keepRecentTokens": 40000 },
+      "magpie/grok/grok-4.7": { "reserveTokens": 102400, "keepRecentTokens": 40000 },
+      "magpie/grok/grok-4.7@500k": { "reserveTokens": 200000, "keepRecentTokens": 50000 }
+    }
+  },
+  "theme": "github-dark",
+  "quietStartup": "header",
+  "tuiMode": "fullscreen",
+  "fullscreenCopyOnSelect": false,
+  "fullscreenExitOutput": "transcript",
+  "fullscreenScrollbar": "auto",
+  "fullscreenWheelScrollLines": "auto",
+  "hideThinkingBlock": true,
+  "outputPad": 1,
+  "editorPaddingX": 1,
+  "showHardwareCursor": true,
+  "showLastPrompt": false,
+  "markdown": {
+    "mermaid": "streaming"
+  },
+  "packages": [
+    "npm:pi-notify@1.5.0",
+    "npm:pi-powerline-footer@0.22.0",
+    "npm:pi-omp-tools@0.1.0",
+    "npm:pi-file-viewer@0.4.1",
+    "npm:@specode/pi-subscription-usage@2.0.0",
+    "npm:pi-stats-ext@0.2.0",
+    "npm:@juicesharp/rpiv-todo@2.16.0",
+    "npm:@gotgenes/pi-permission-system@54.1.0",
+    "npm:pi-web-access@0.49.0",
+    "npm:@gotgenes/pi-subagents@27.0.0",
+    "npm:@gotgenes/pi-subagents-worktrees@0.3.3",
+    "npm:pi-mcp-adapter@7.0.1"
+  ],
+  "powerline": {
+    "preset": "default",
+    "placement": "below",
+    "welcome": false,
+    "separator": "pipe",
+    "padding": 0,
+    "path": {
+      "mode": "basename"
+    },
+    "model": {
+      "display": "name",
+      "showThinkingLevel": false
+    },
+    "cost": {
+      "subscriptionDisplay": "both",
+      "currency": "USD"
+    },
+    "cache_read": {
+      "format": "request"
+    },
+    "layout": {
+      "left": ["model", "custom:thinking_level"],
+      "right": ["context_pct", "cache_read", "cost", "custom:turn_metrics", "custom:todo_progress", "custom:last_prompt"],
+      "secondary": []
+    },
+    "hiddenExtensionStatusKeys": [
+      "pi-permission-system",
+      "pi-permission-system:unrestricted",
+      "mcp",
+      "bg-sessions",
+      "subscription-usage",
+      "subagents",
+      "subagent-live"
+    ],
+    "customItems": [
+      {
+        "id": "thinking_level",
+        "statusKey": "thinking-level",
+        "position": "left",
+        "selfColorize": true,
+        "hideWhenMissing": true,
+        "excludeFromExtensionStatuses": true
+      },
+      {
+        "id": "turn_metrics",
+        "statusKey": "turn-metrics",
+        "position": "right",
+        "hideWhenMissing": true,
+        "excludeFromExtensionStatuses": true
+      },
+      {
+        "id": "todo_progress",
+        "statusKey": "todo-progress",
+        "position": "right",
+        "selfColorize": true,
+        "hideWhenMissing": true,
+        "excludeFromExtensionStatuses": true
+      },
+      {
+        "id": "last_prompt",
+        "statusKey": "last-prompt",
+        "position": "right",
+        "color": "dim",
+        "hideWhenMissing": true,
+        "excludeFromExtensionStatuses": true
+      }
+    ]
+  }
+}

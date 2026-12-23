@@ -76,9 +76,11 @@ hl.config({
 
     input = {
         numlock_by_default = true,
-        follow_mouse = 0,
-        mouse_refocus = false,
-        -- Global pointer defaults match external mouse (VGN Wireless Link-KM): -0.8 adaptive
+        -- 2 = pointer focus independent of keyboard focus: hover to scroll, click to focus
+        follow_mouse = 2,
+        -- 0 = prevent hover from stealing keyboard focus across tiled/floating windows
+        float_switch_override_focus = 0,
+        -- Global pointer defaults match external mouse (compx-vgn-dragonfly-f2-ultra+): -0.8 adaptive
         sensitivity = -0.8,
         accel_profile = "adaptive",
         touchpad = {
@@ -90,6 +92,11 @@ hl.config({
     xwayland = {
         enabled = true,
         force_zero_scaling = true,
+    },
+
+    render = {
+        -- Do not auto-switch color management to HDR
+        cm_auto_hdr = 0,
     },
 
     misc = {
@@ -106,10 +113,12 @@ hl.config({
 
     binds = {
         drag_threshold = 10,
+        -- Monitor switching is explicit (Mod+Shift+...); direction keys stay on current monitor.
+        window_direction_monitor_fallback = false,
     },
 })
 
--- Per-device sensitivity overrides (verify exact names with `hyprctl devices` on first login)
+-- Per-device sensitivity overrides
 hl.device({
     name = "elan0676:00-04f3:3195-touchpad",
     sensitivity = 0.5,

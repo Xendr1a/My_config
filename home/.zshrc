@@ -6,7 +6,7 @@
 # 视图客户端断开时由 destroy-unattached 自毁，不残留、不越堆越多。
 # Orca 的终端面板不自动 attach：它的 PTY 是登录 shell，exec tmux 后会和主终端
 # 共用 TS2K，还会让 Orca 等 shell-ready 超时才把启动命令敲进去。Orca 里要 tmux 手动敲。
-if [[ -z "$TMUX" && "$TERM_PROGRAM" != "Orca" && -o interactive && -t 0 && -t 1 && -n "$TERM" && "$TERM" != "dumb" ]]; then
+if [[ -z "$TMUX" && "$TERM_PROGRAM" != "Orca" && "$TERM_PROGRAM" != "vscode" && -o interactive && -t 0 && -t 1 && -n "$TERM" && "$TERM" != "dumb" ]] && command -v tmux >/dev/null 2>&1; then
     if ! tmux has-session -t '=TS2K' 2>/dev/null; then
         exec tmux new-session -A -s TS2K
     fi
@@ -51,16 +51,39 @@ export VISUAL="nvim"
 # 与 environment.d/qt-theme.conf 一致；覆盖旧会话继承的 qt5ct。
 export QT_QPA_PLATFORMTHEME=qt6ct
 
-# Clash Verge 代理
-export http_proxy=http://127.0.0.1:7897
-export https_proxy=http://127.0.0.1:7897
-export all_proxy=socks5://127.0.0.1:7897
+# Clash Verge 代理：优先复用 environment.d/proxy.conf 单一来源，缺失时回退默认值
+typeset __proxy_conf="${XDG_CONFIG_HOME:-$HOME/.config}/environment.d/proxy.conf"
+typeset __proxy_conf_bypass=""
+if [[ -r "$__proxy_conf" ]]; then
+    while IFS='=' read -r __pk __pv || [[ -n "$__pk" ]]; do
+        __pv="${__pv%$'\r'}"
+        if [[ "$__pv" == \"*\" && "$__pv" == *\" ]]; then
+            __pv="${__pv#\"}"
+            __pv="${__pv%\"}"
+        elif [[ "$__pv" == \'*\' && "$__pv" == *\' ]]; then
+            __pv="${__pv#\'}"
+            __pv="${__pv%\'}"
+        fi
+        case "$__pk" in
+            http_proxy|https_proxy|all_proxy|HTTP_PROXY|HTTPS_PROXY|ALL_PROXY)
+                export "$__pk=$__pv"
+                ;;
+            no_proxy|NO_PROXY)
+                __proxy_conf_bypass+="${__proxy_conf_bypass:+,}$__pv"
+                ;;
+        esac
+    done < "$__proxy_conf"
+    unset __pk __pv
+fi
+export http_proxy="${http_proxy:-http://127.0.0.1:7897}"
+export https_proxy="${https_proxy:-http://127.0.0.1:7897}"
+export all_proxy="${all_proxy:-socks5h://127.0.0.1:7897}"
 # 本地开发服务直连；保留已有例外。
 typeset -aU __proxy_bypass
-__proxy_bypass=(localhost 127.0.0.1 ::1 "${(@s:,:)no_proxy}" "${(@s:,:)NO_PROXY}")
+__proxy_bypass=(localhost 127.0.0.1 ::1 "${(@s:,:)__proxy_conf_bypass}" "${(@s:,:)no_proxy}" "${(@s:,:)NO_PROXY}")
 export no_proxy="${(j:,:)${(@)__proxy_bypass:#}}"
 export NO_PROXY="$no_proxy"
-unset __proxy_bypass
+unset __proxy_bypass __proxy_conf __proxy_conf_bypass
 
 if (( __have_tty )); then
     # Enable Powerlevel10k instant prompt
@@ -90,6 +113,8 @@ if (( __have_tty )); then
     # User aliases
     alias vim="nvim"
     alias vi="nvim"
+    # 陌生目录或外部仓库看代码时屏蔽目录内 AGENTS.md，防上下文投毒
+    alias pi-safe='pi --no-context-files'
 
     if command -v eza >/dev/null 2>&1; then
         # Omarchy 的长列表：表头、目录优先、Nerd Font 图标。
@@ -112,18 +137,6 @@ if (( __have_tty )); then
 
     # p10k 配置
     [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
-
-    # thefuck 生成的函数会读取当前 shell 的历史，只在第一次调用时加载。
-    if command -v thefuck >/dev/null 2>&1; then
-        function fuck {
-            local definition
-            definition=$(command thefuck --alias fuck) || return
-            unfunction fuck
-            eval "$definition" || return
-            (( $+functions[fuck] )) || return 1
-            fuck "$@"
-        }
-    fi
 
     # Arch 包自带 _omp，compinit 已注册。独立安装时才从 omp 生成补全。
     if [[ -z ${_comps[omp]-} ]] && command -v omp >/dev/null 2>&1; then

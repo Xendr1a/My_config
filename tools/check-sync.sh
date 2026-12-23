@@ -5,28 +5,95 @@
 set -u
 REPO="$(cd "$(dirname "$(realpath "$0")")/.." && pwd)"
 MANIFEST="$REPO/MANIFEST.tsv"
+# shellcheck source=tools/lib/manifest.sh
+source "$REPO/tools/lib/manifest.sh"
 filter="${1:-}"
 
-same=0; diffn=0; missing=0
+same=0; driftn=0; extran=0; diffn=0; missing=0
 
-while IFS=$'\t' read -r src dst mode desc extra || [[ -n "$src" ]]; do
-  case "${src:-}" in ''|'#'*) continue ;; esac
+check_non_mirror_dir() {
+  local src_dir="$1" dst_dir="$2"
+  local rel_file extra_count=0 diff_count=0
+  local diff_notes=()
+
+  while IFS= read -r -d '' f; do
+    rel_file="${f#"$src_dir/"}"
+    case "$rel_file" in *__pycache__/*) continue ;; esac
+    if [[ ! -e "$dst_dir/$rel_file" ]]; then
+      diff_notes+=("Missing in live: $rel_file")
+      diff_count=$((diff_count+1))
+    elif ! cmp -s -- "$f" "$dst_dir/$rel_file"; then
+      diff_notes+=("Files $f and $dst_dir/$rel_file differ")
+      diff_count=$((diff_count+1))
+    fi
+  done < <(find "$src_dir" -type f -print0)
+
+  while IFS= read -r -d '' f; do
+    rel_file="${f#"$dst_dir/"}"
+    case "$rel_file" in *__pycache__/*) continue ;; esac
+    if [[ ! -e "$src_dir/$rel_file" ]]; then
+      extra_count=$((extra_count+1))
+    fi
+  done < <(find "$dst_dir" -type f -print0)
+
+  if [[ "$diff_count" -gt 0 ]]; then
+    printf 'DIFF      %-48s -> %s\n' "$src" "$dst_dir"
+    printf '            %s\n' "${diff_notes[@]:0:6}"
+    diffn=$((diffn+1))
+  elif [[ "$extra_count" -gt 0 ]]; then
+    printf 'extra     %-48s -> %s (仓库文件一致，实机额外 %s 个文件)\n' "$src" "$dst_dir" "$extra_count"
+    extran=$((extran+1))
+    same=$((same+1))
+  else
+    printf 'same      %-48s (%s 文件)\n' "$src" "$(find "$src_dir" -type f ! -path '*/__pycache__/*' | wc -l)"
+    same=$((same+1))
+  fi
+}
+
+while IFS= read -r line || [[ -n "$line" ]]; do
+  parse_rc=0
+  manifest_parse_line "$line" || parse_rc=$?
+  if [[ "$parse_rc" -eq 2 ]]; then continue; fi
+  if [[ "$parse_rc" -ne 0 ]]; then
+    printf 'INVALID   %s\n' "$MANIFEST_ERR" >&2
+    diffn=$((diffn+1))
+    continue
+  fi
+  src="$MANIFEST_SRC"
+  dst="$MANIFEST_DST"
+  extra="$MANIFEST_EXTRA"
   cls="${extra:-config}"
   [ -n "$filter" ] && case "$src" in *"$filter"*) ;; *) continue ;; esac
-  dst_exp="${dst/#\~/$HOME}"
-  if [ ! -e "$dst_exp" ]; then
+  dst_exp="$(manifest_expand_dst "$dst")"
+
+  if [[ ! -e "$dst_exp" && ! -L "$dst_exp" ]]; then
     printf 'MISSING   %-48s -> %s\n' "$src" "$dst_exp"
     missing=$((missing+1))
     continue
   fi
-  if [ -d "$REPO/$src" ]; then
-    if diff -rq "$REPO/$src" "$dst_exp" >/dev/null 2>&1; then
-      printf 'same      %-48s (%s 文件)\n' "$src" "$(find "$REPO/$src" -type f | wc -l)"
-      same=$((same+1))
+  if [[ -L "$dst_exp" && ! -e "$dst_exp" ]]; then
+    if [[ "$cls" == state ]]; then
+      printf 'drift     %-48s -> %s (悬空符号链接；运行时状态，不计失败)\n' "$src" "$dst_exp"
+      driftn=$((driftn+1))
     else
-      printf 'DIFF      %-48s -> %s\n' "$src" "$dst_exp"
-      diff -rq "$REPO/$src" "$dst_exp" 2>&1 | sed 's/^/            /' | head -6
-      diffn=$((diffn+1))
+      printf 'MISSING   %-48s -> %s (悬空符号链接)\n' "$src" "$dst_exp"
+      missing=$((missing+1))
+    fi
+    continue
+  fi
+
+  if [ -d "$REPO/$src" ]; then
+    if [[ "$cls" == mirror ]]; then
+      if diff -rq -x '__pycache__' "$REPO/$src" "$dst_exp" >/dev/null 2>&1; then
+        printf 'same      %-48s (%s 文件)\n' "$src" "$(find "$REPO/$src" -type f ! -path '*/__pycache__/*' | wc -l)"
+        same=$((same+1))
+      else
+        printf 'DIFF      %-48s -> %s\n' "$src" "$dst_exp"
+        diff -rq -x '__pycache__' "$REPO/$src" "$dst_exp" 2>&1 | sed 's/^/            /' | head -6
+        diffn=$((diffn+1))
+      fi
+    else
+      check_non_mirror_dir "$REPO/${src%/}" "${dst_exp%/}"
     fi
   else
     if cmp -s "$REPO/$src" "$dst_exp"; then
@@ -34,6 +101,7 @@ while IFS=$'\t' read -r src dst mode desc extra || [[ -n "$src" ]]; do
       same=$((same+1))
     elif [ "$cls" = "state" ]; then
       printf 'drift     %-48s -> %s (%s 行差异；运行时状态，不计失败)\n' "$src" "$dst_exp" "$(diff "$REPO/$src" "$dst_exp" | grep -c '^[<>]')"
+      driftn=$((driftn+1))
     else
       printf 'DIFF      %-48s -> %s (%s 行差异)\n' "$src" "$dst_exp" "$(diff "$REPO/$src" "$dst_exp" | grep -c '^[<>]')"
       diffn=$((diffn+1))
@@ -42,5 +110,5 @@ while IFS=$'\t' read -r src dst mode desc extra || [[ -n "$src" ]]; do
 done < "$MANIFEST"
 
 echo
-echo "一致 $same / 有差异 $diffn / 实机缺失 $missing"
+echo "一致 $same / 状态漂移 $driftn / 实机额外 $extran / 有差异 $diffn / 实机缺失 $missing"
 [ "$diffn" -eq 0 ] && [ "$missing" -eq 0 ] || exit 1

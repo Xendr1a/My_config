@@ -143,15 +143,15 @@ class Workspace:
             if recorded is not None:
                 self.repo, self.source = recorded, "install record"
             elif self.record_error is not None:
-                self.repo, self.source = self.home / "Projects/My_config", "install record (invalid)"
+                self.repo, self.source = self.home / "Projects/dotfiles", "install record (invalid)"
             else:
-                self.repo, self.source = self.home / "Projects/My_config", "default path (legacy install)"
+                self.repo, self.source = self.home / "Projects/dotfiles", "default path (legacy install)"
 
     def _recorded_repo(self):
         try:
             text = read(self.record, missing=True, limit=4096)
         except (OSError, UnicodeError, Problem) as error:
-            self.record_error = f"Cannot read My_config install record {self.record}: {error}"
+            self.record_error = f"Cannot read dotfiles install record {self.record}: {error}"
             return None
         if text is None:
             return None
@@ -161,7 +161,7 @@ class Workspace:
         if value.startswith("repo="):
             value = value.removeprefix("repo=")
         if not value.startswith("/") or "\n" in value:
-            self.record_error = (f"Unrecognized My_config install record {self.record}: "
+            self.record_error = (f"Unrecognized dotfiles install record {self.record}: "
                                  "expected one line repo=/absolute/path (spaces allowed, no newlines); "
                                  "rerun install.sh --apply or set MYCONFIG_REPO")
             return None
@@ -172,10 +172,10 @@ class Workspace:
         error = self.record_error
         if error is None and not manifest.is_file():
             if self.source == "install record":
-                error = (f"My_config checkout from install record is unreadable: {self.repo} (record: {self.record}); "
+                error = (f"dotfiles checkout from install record is unreadable: {self.repo} (record: {self.record}); "
                          "rerun that checkout's install.sh --apply or set MYCONFIG_REPO")
             else:
-                error = (f"My_config checkout is unreadable: {self.repo} (source: {self.source}, no MANIFEST.tsv); "
+                error = (f"dotfiles checkout is unreadable: {self.repo} (source: {self.source}, no MANIFEST.tsv); "
                          "check the path or set MYCONFIG_REPO")
         return {"repo": str(self.repo), "source": self.source, "record": str(self.record),
                 "valid": error is None, "error": error}
@@ -185,9 +185,9 @@ class Workspace:
             raise Problem(self.record_error)
         if not (self.repo / "MANIFEST.tsv").is_file():
             if self.source == "install record":
-                raise Problem(f"My_config checkout from install record is unreadable: {self.repo} (record: {self.record}); "
+                raise Problem(f"dotfiles checkout from install record is unreadable: {self.repo} (record: {self.record}); "
                               "rerun that checkout's install.sh --apply or set MYCONFIG_REPO")
-            raise Problem(f"My_config checkout is unreadable: {self.repo} (set MYCONFIG_REPO to override)")
+            raise Problem(f"dotfiles checkout is unreadable: {self.repo} (set MYCONFIG_REPO to override)")
         return self.home / ".config" / name, self.repo / name
 
     @contextmanager
@@ -204,7 +204,7 @@ def paired(workspace, name, expected=None):
     current, repo = read(live), read(source)
     if expected is not None:
         if current != repo:
-            raise Problem(f"{name} differs from My_config; review both in Maintenance first")
+            raise Problem(f"{name} differs from dotfiles; review both in Maintenance first")
         if revision(current) != expected:
             raise Problem(f"{name} has changed; refresh and try again")
     return live, source, current, repo
@@ -212,4 +212,4 @@ def paired(workspace, name, expected=None):
 
 def diff(current, repo, name):
     return "".join(difflib.unified_diff(repo.splitlines(keepends=True), current.splitlines(keepends=True),
-                                        fromfile=f"My_config/{name}", tofile=f"live/{name}"))
+                                        fromfile=f"dotfiles/{name}", tofile=f"live/{name}"))
