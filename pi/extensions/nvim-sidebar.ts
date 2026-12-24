@@ -29,9 +29,11 @@ const OWNER_SYM = Symbol.for("pi.nvim-sidebar.owner");
 const ORIGINAL_SYM = Symbol.for("pi.nvim-sidebar.original");
 const SELECTION_ADAPTER_SYM = Symbol.for("pi.nvim-sidebar.selection-adapter");
 const USAGE_STATUS_EVENT = "subscription-usage/status/v1";
+const MAGPIE_CODEX_QUOTA_ID = "magpie-codex-plus";
 
 const STATE_PATH = join(homedir(), ".pi", "agent", "state", "nvim-sidebar.json");
 const AUTH_PATH = join(homedir(), ".pi", "agent", "auth.json");
+const MODELS_PATH = join(homedir(), ".pi", "agent", "models.json");
 
 const DEFAULT_WIDTH = 30;
 const MIN_WIDTH = 22;
@@ -63,6 +65,8 @@ type SidebarTab = "files" | "git" | "sessions";
 interface PersistedState {
 	width?: number;
 	showHidden?: boolean;
+	quotaCardCollapsed?: boolean;
+	quotaProviders?: Record<string, boolean>;
 }
 
 interface GitFileStatus {
@@ -106,6 +110,7 @@ interface UsageStatusWindow {
 	usedPercent: number;
 	displayPercent: number;
 	resetCountdown?: string;
+	resetAt?: number;
 }
 
 interface UsageStatusEvent {
@@ -120,10 +125,15 @@ interface UsageStatusEvent {
 interface QuotaProviderSummary {
 	id: string;
 	label: string;
-	kind: "subscription" | "balance" | "apikey";
+	kind: "subscription" | "balance";
 	windows?: UsageStatusWindow[];
 	balanceText?: string;
 	detailText?: string;
+}
+
+interface MagpieQuotaFetchResult {
+	summaries: QuotaProviderSummary[];
+	presentIds: string[];
 }
 
 interface TodoTask {
@@ -143,7 +153,10 @@ type RowAction =
 	| { kind: "open-sessions" }
 	| { kind: "toggle-todos-card" }
 	| { kind: "open-todos-modal" }
-	| { kind: "toggle-quota-provider"; providerId: string }
+	| { kind: "quota-header" }
+	| { kind: "open-quota-menu" }
+	| { kind: "quota-provider"; providerId: string; primary: "expand" | "expand-card" | "refresh" }
+	| { kind: "toggle-quota-visible"; providerId: string }
 	| { kind: "refresh-quota" };
 
 type SidebarRoot = HStack & {
@@ -254,13 +267,14 @@ function saveState(state: PersistedState): void {
 	}
 }
 
-function loadAuthMap(): Record<string, AuthEntry> {
+function loadAuthState(): { entries: Record<string, AuthEntry>; readFailed: boolean } {
 	try {
 		const raw = readFileSync(AUTH_PATH, "utf8");
 		const parsed = JSON.parse(raw) as Record<string, AuthEntry>;
-		return typeof parsed === "object" && parsed ? parsed : {};
-	} catch {
-		return {};
+		return { entries: typeof parsed === "object" && parsed ? parsed : {}, readFailed: false };
+	} catch (error) {
+		const code = (error as { code?: string } | undefined)?.code;
+		return { entries: {}, readFailed: code !== "ENOENT" };
 	}
 }
 
@@ -661,12 +675,12 @@ function buildNvimTree(
 async function fetchJsonWithTimeout(
 	url: string,
 	headers: Record<string, string>,
-	timeoutMs = 5000,
+	redirect: RequestRedirect = "follow",
 ): Promise<unknown | undefined> {
 	const controller = new AbortController();
-	const timer = setTimeout(() => controller.abort(), timeoutMs);
+	const timer = setTimeout(() => controller.abort(), 5000);
 	try {
-		const res = await fetch(url, { headers, signal: controller.signal });
+		const res = await fetch(url, { headers, redirect, signal: controller.signal });
 		if (!res.ok) return undefined;
 		return await res.json();
 	} catch {
@@ -724,43 +738,64 @@ async function fetchMoonshotSummary(apiKey: string): Promise<QuotaProviderSummar
 	};
 }
 
+function parseResetAtMs(value: unknown): number | undefined {
+	if (typeof value === "string") {
+		const ms = Date.parse(value);
+		return Number.isNaN(ms) ? undefined : ms;
+	}
+	if (typeof value === "number" && Number.isFinite(value)) {
+		return value > 1e12 ? value : value * 1000;
+	}
+	return undefined;
+}
+
 async function fetchOpenCodeGoDirect(apiKey: string): Promise<QuotaProviderSummary | undefined> {
 	const raw = (await fetchJsonWithTimeout("https://opencode.ai/zen/go/v1/usage", {
 		Authorization: `Bearer ${apiKey}`,
 		Accept: "application/json",
 	})) as Record<string, unknown> | undefined;
 	if (!raw) return undefined;
+	const usage =
+		raw.usage && typeof raw.usage === "object" && !Array.isArray(raw.usage)
+			? (raw.usage as Record<string, unknown>)
+			: raw;
 
 	const windows: UsageStatusWindow[] = [];
 	const now = Date.now();
-	const specs: Array<{ key: string; label: string; kind: string }> = [
-		{ key: "fiveHour", label: "5h", kind: "hourly" },
-		{ key: "weekly", label: "1w", kind: "weekly" },
-		{ key: "monthly", label: "1m", kind: "monthly" },
+	const specs: Array<{ keys: string[]; label: string; kind: string }> = [
+		{ keys: ["rolling", "fiveHour"], label: "5h", kind: "hourly" },
+		{ keys: ["weekly"], label: "1w", kind: "weekly" },
+		{ keys: ["monthly"], label: "1m", kind: "monthly" },
 	];
 	for (const s of specs) {
-		const bucket = raw[s.key] as Record<string, unknown> | undefined;
+		const bucket = s.keys
+			.map((key) => usage[key])
+			.find((value): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value));
 		if (!bucket) continue;
+		if (typeof bucket.status === "string" && bucket.status !== "ok" && bucket.status !== "rate-limited") continue;
 		const used =
 			typeof bucket.percent === "number"
 				? bucket.percent
 				: typeof bucket.usedPercent === "number"
 					? bucket.usedPercent
 					: undefined;
-		if (used === undefined) continue;
-		const resetSec =
-			typeof bucket.resetInSec === "number"
-				? bucket.resetInSec
-				: typeof bucket.resetsAt === "number"
-					? Math.max(0, bucket.resetsAt - Math.floor(now / 1000))
-					: undefined;
+		if (used === undefined || !Number.isFinite(used)) continue;
+		const clampedUsed = clamp(used, 0, 100);
+		const resetAt = parseResetAtMs(bucket.resetsAt);
+		const resetSec = typeof bucket.resetInSec === "number" ? Math.max(0, bucket.resetInSec) : undefined;
 		windows.push({
 			kind: s.kind,
 			label: s.label,
-			usedPercent: used,
-			remainingPercent: Math.max(0, 100 - used),
-			displayPercent: used,
-			resetCountdown: resetSec !== undefined ? formatCountdownMs(resetSec * 1000) : undefined,
+			usedPercent: clampedUsed,
+			remainingPercent: 100 - clampedUsed,
+			displayPercent: clampedUsed,
+			resetAt,
+			resetCountdown:
+				resetAt !== undefined
+					? formatCountdownMs(resetAt - now)
+					: resetSec !== undefined
+						? formatCountdownMs(resetSec * 1000)
+						: undefined,
 		});
 	}
 	if (windows.length === 0) return undefined;
@@ -770,6 +805,212 @@ async function fetchOpenCodeGoDirect(apiKey: string): Promise<QuotaProviderSumma
 		kind: "subscription",
 		windows,
 	};
+}
+
+function loopbackMagpieQuotaUrl(baseUrl: unknown): string | undefined {
+	if (typeof baseUrl !== "string" || !baseUrl.trim()) return undefined;
+	const base = URL.parse(baseUrl);
+	if (!base || !["http:", "https:"].includes(base.protocol) || base.username || base.password) return undefined;
+	if (!["127.0.0.1", "localhost", "[::1]"].includes(base.hostname)) return undefined;
+	return new URL("/v1/magpie/quotas", base).href;
+}
+
+function magpieCodexQuotaUrl(model: ExtensionContext["model"]): string | undefined {
+	if (model?.provider !== "magpie" || !model.id.startsWith("codex/")) return undefined;
+	return loopbackMagpieQuotaUrl(model.baseUrl);
+}
+
+function discoverMagpieQuotaUrl(model: ExtensionContext["model"]): {
+	url?: string;
+	readFailed: boolean;
+} {
+	const activeUrl = magpieCodexQuotaUrl(model);
+	if (activeUrl) return { url: activeUrl, readFailed: false };
+	try {
+		const raw = JSON.parse(readFileSync(MODELS_PATH, "utf8")) as {
+			providers?: Record<string, { baseUrl?: unknown }>;
+		};
+		return { url: loopbackMagpieQuotaUrl(raw?.providers?.magpie?.baseUrl), readFailed: false };
+	} catch (error) {
+		const code = (error as { code?: string } | undefined)?.code;
+		return { readFailed: code !== "ENOENT" };
+	}
+}
+
+function sanitizeQuotaText(value: string, maxLength = 32): string {
+	return value.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim().slice(0, maxLength);
+}
+
+function parseMagpieQuotaWindow(
+	bucket: { name?: unknown; used?: unknown; remaining?: unknown; resetsAt?: unknown },
+): UsageStatusWindow | undefined {
+	const rawName = typeof bucket.name === "string" ? bucket.name : "";
+	const usedRaw = typeof bucket.used === "number" && Number.isFinite(bucket.used) ? clamp(bucket.used, 0, 100) : undefined;
+	const remainingRaw =
+		typeof bucket.remaining === "number" && Number.isFinite(bucket.remaining)
+			? clamp(bucket.remaining, 0, 100)
+			: undefined;
+	const used = usedRaw ?? (remainingRaw !== undefined ? 100 - remainingRaw : undefined);
+	const remaining = remainingRaw ?? (usedRaw !== undefined ? 100 - usedRaw : undefined);
+	if (used === undefined || remaining === undefined) return undefined;
+	const lower = rawName.toLowerCase();
+	let kind = "quota";
+	let label = sanitizeQuotaText(rawName.slice(0, 3), 6) || "win";
+	if (lower.includes("hour") || lower.includes("rolling")) {
+		kind = "hourly";
+		label = "5h";
+	} else if (lower.includes("week") || lower.includes("7 day")) {
+		kind = "weekly";
+		label = "1w";
+	} else if (lower.includes("month") || lower.includes("30 day")) {
+		kind = "monthly";
+		label = "1m";
+	} else if (lower.includes("day") || lower.includes("24h")) {
+		kind = "daily";
+		label = "1d";
+	}
+	return {
+		kind,
+		label,
+		usedPercent: used,
+		remainingPercent: remaining,
+		displayPercent: used,
+		resetAt: parseResetAtMs(bucket.resetsAt),
+	};
+}
+
+async function fetchMagpieQuotas(url: string): Promise<MagpieQuotaFetchResult | undefined> {
+	const raw = (await fetchJsonWithTimeout(url, { Accept: "application/json" }, "error")) as {
+		data?: Array<{
+			provider?: string;
+			kind?: string;
+			name?: string;
+			plan?: string;
+			balance?: string;
+			last?: boolean;
+			readAt?: string;
+			lastServedAt?: string;
+			windows?: Array<{ name?: unknown; used?: unknown; remaining?: unknown; resetsAt?: unknown }>;
+		}>;
+	} | undefined;
+	if (!raw || !Array.isArray(raw.data)) return undefined;
+	const accounts = raw.data;
+	const summaryMap = new Map<string, QuotaProviderSummary>();
+	const addSummary = (summary: QuotaProviderSummary) => {
+		if (!summaryMap.has(summary.id)) summaryMap.set(summary.id, summary);
+	};
+	const presentIds = new Set<string>();
+	const latestServe = (timestamp?: string) => (typeof timestamp === "string" ? Date.parse(timestamp) || 0 : 0);
+	const entryTimestamp = (entry: { readAt?: string; lastServedAt?: string; last?: boolean } | undefined) =>
+		(entry?.last === true ? 1_000_000_000_000 : 0) +
+		Math.max(latestServe(entry?.readAt), latestServe(entry?.lastServedAt));
+	const codexAccount = accounts
+		.filter((entry) => entry?.provider === "codex" && entry.kind === "subscription" && entry.plan === "plus")
+		.sort((a, b) => latestServe(b.lastServedAt) - latestServe(a.lastServedAt))[0];
+	if (codexAccount) {
+		presentIds.add(MAGPIE_CODEX_QUOTA_ID);
+		const windows: UsageStatusWindow[] = [];
+		const buckets = Array.isArray(codexAccount.windows) ? codexAccount.windows : [];
+		for (const [name, label, kind] of [["5 hours", "5h", "hourly"], ["7 days", "7d", "weekly"]]) {
+			const bucket = buckets.find((window) => window?.name === name);
+			if (typeof bucket?.remaining !== "number" || !Number.isFinite(bucket.remaining)) continue;
+			const remaining = clamp(bucket.remaining, 0, 100);
+			windows.push({
+				kind,
+				label,
+				usedPercent: 100 - remaining,
+				remainingPercent: remaining,
+				displayPercent: 100 - remaining,
+				resetAt: parseResetAtMs(bucket.resetsAt),
+			});
+		}
+		addSummary({
+			id: MAGPIE_CODEX_QUOTA_ID,
+			label: "GPT Plus",
+			kind: "subscription",
+			windows,
+			detailText: windows.length === 0 ? "No data" : undefined,
+		});
+	}
+
+	const goEntries = accounts
+		.filter((entry) => entry?.provider === "opencode-go")
+		.sort((a, b) => entryTimestamp(b) - entryTimestamp(a));
+	if (goEntries.length > 0) {
+		presentIds.add("opencode-go");
+		let windows: UsageStatusWindow[] = [];
+		for (const entry of goEntries) {
+			if (!Array.isArray(entry.windows)) continue;
+			const parsed = entry.windows
+				.map(parseMagpieQuotaWindow)
+				.filter((window): window is UsageStatusWindow => window !== undefined);
+			if (parsed.length > windows.length) windows = parsed;
+		}
+		if (windows.length > 0) {
+			addSummary({
+				id: "opencode-go",
+				label: "Go",
+				kind: "subscription",
+				windows,
+			});
+		}
+	}
+
+	// Magpie balance accounts (DeepSeek, Rainyun, ...). Prefer the last/latest entry per provider.
+	const balanceByProvider = new Map<string, { balanceText: string; label: string; score: number }>();
+	for (const entry of accounts) {
+		if (!entry || entry.kind !== "balance" || typeof entry.provider !== "string" || !entry.provider) continue;
+		if (typeof entry.balance !== "string" || !sanitizeQuotaText(entry.balance)) continue;
+		const shortLabel = providerShortLabel(entry.provider);
+		const label =
+			shortLabel !== entry.provider.slice(0, 10)
+				? shortLabel
+				: typeof entry.name === "string" && sanitizeQuotaText(entry.name)
+					? sanitizeQuotaText(entry.name)
+					: shortLabel;
+		const score = entryTimestamp(entry);
+		const previous = balanceByProvider.get(entry.provider);
+		if (!previous || score >= previous.score) {
+			balanceByProvider.set(entry.provider, {
+				balanceText: sanitizeQuotaText(entry.balance, 24),
+				label: sanitizeQuotaText(label, 24) || shortLabel,
+				score,
+			});
+		}
+	}
+	for (const [id, info] of balanceByProvider) {
+		presentIds.add(id);
+		addSummary({ id, label: info.label, kind: "balance", balanceText: info.balanceText });
+	}
+
+	// Other Magpie subscription/plan entries (e.g. Grok).
+	const otherWindows = new Map<string, { label: string; windows: UsageStatusWindow[]; score: number }>();
+	for (const entry of accounts) {
+		if (!entry || typeof entry.provider !== "string" || !entry.provider) continue;
+		if (entry.provider === "codex" || entry.provider === "opencode-go") continue;
+		if (entry.kind !== "subscription" && entry.kind !== "plan") continue;
+		if (!Array.isArray(entry.windows)) continue;
+		const parsed = entry.windows
+			.map(parseMagpieQuotaWindow)
+			.filter((window): window is UsageStatusWindow => window !== undefined);
+		if (parsed.length === 0) continue;
+		const rawLabel =
+			typeof entry.name === "string" && sanitizeQuotaText(entry.name)
+				? sanitizeQuotaText(entry.name)
+				: providerShortLabel(entry.provider);
+		const label = sanitizeQuotaText(rawLabel, 24) || providerShortLabel(entry.provider);
+		const score = entryTimestamp(entry);
+		const previous = otherWindows.get(entry.provider);
+		if (!previous || score > previous.score || (score === previous.score && parsed.length > previous.windows.length)) {
+			otherWindows.set(entry.provider, { label, windows: parsed, score });
+		}
+	}
+	for (const [id, info] of otherWindows) {
+		presentIds.add(id);
+		addSummary({ id, label: info.label, kind: "subscription", windows: info.windows });
+	}
+
+	return { summaries: [...summaryMap.values()], presentIds: [...presentIds] };
 }
 
 function providerShortLabel(providerId: string | undefined): string {
@@ -785,9 +1026,12 @@ function providerShortLabel(providerId: string | undefined): string {
 			return "Claude";
 		case "deepseek":
 			return "DeepSeek";
+		case "rainyun":
+			return "Rainyun";
 		case "kimi-coding":
 			return "Kimi";
 		case "xai":
+		case "grok":
 			return "Grok";
 		case "google":
 		case "google-gemini-cli":
@@ -799,11 +1043,12 @@ function providerShortLabel(providerId: string | undefined): string {
 	}
 }
 
-function renderProgressBar(usedPct: number, barWidth: number, theme: Theme): string {
-	const clamped = clamp(usedPct, 0, 100);
+function renderProgressBar(remainingPct: number, barWidth: number, theme: Theme): string {
+	const clamped = clamp(remainingPct, 0, 100);
 	const filled = Math.round((clamped / 100) * barWidth);
 	const empty = Math.max(0, barWidth - filled);
-	const role = clamped >= 90 ? "error" : clamped >= 70 ? "warning" : "success";
+	const used = 100 - clamped;
+	const role = used >= 90 ? "error" : used >= 70 ? "warning" : "success";
 	return theme.fg(role, "█".repeat(filled)) + theme.fg("border", "░".repeat(empty));
 }
 
@@ -900,9 +1145,21 @@ export default function nvimSidebarExtension(pi: ExtensionAPI): void {
 		MAX_WIDTH,
 	);
 	let showHidden = typeof saved.showHidden === "boolean" ? saved.showHidden : false;
+	let quotaCardCollapsed = saved.quotaCardCollapsed === true;
+	const quotaProviderPrefs: Record<string, boolean> = {};
+	if (
+		saved.quotaProviders &&
+		typeof saved.quotaProviders === "object" &&
+		!Array.isArray(saved.quotaProviders)
+	) {
+		for (const [id, value] of Object.entries(saved.quotaProviders)) {
+			if (id && typeof value === "boolean") quotaProviderPrefs[id] = value;
+		}
+	}
 	let activeTab: SidebarTab = "files";
 	const expandedDirs = new Set<string>();
-	const expandedQuotaProviders = new Set<string>();
+	const quotaExpandedState = new Map<string, boolean>();
+	let quotaMenuOpen = false;
 
 	let activeCtx: ExtensionContext | undefined;
 	let sessionEpoch = 0;
@@ -931,8 +1188,12 @@ export default function nvimSidebarExtension(pi: ExtensionAPI): void {
 
 	// Quota & Balance state
 	let activeUsageEvent: UsageStatusEvent | undefined;
-	let extraQuotas: QuotaProviderSummary[] = [];
+	let quotaCatalog = new Map<string, QuotaProviderSummary>();
+	let quotaStale = new Set<string>();
 	let quotaInitialized = false;
+	let quotaRefreshId = 0;
+	let lastMagpieQuotaUrl: string | undefined;
+	let lastMagpieQuotaIds = new Set<string>();
 
 	// Todo state (synced from rpiv-todo branch entries & tool results)
 	let todoTasks: TodoTask[] = [];
@@ -944,7 +1205,57 @@ export default function nvimSidebarExtension(pi: ExtensionAPI): void {
 	let refreshDebounce: ReturnType<typeof setTimeout> | undefined;
 
 	function persistPrefs(): void {
-		saveState({ width: desiredWidth, showHidden });
+		const state: PersistedState = { width: desiredWidth, showHidden, quotaCardCollapsed };
+		if (Object.keys(quotaProviderPrefs).length > 0) {
+			state.quotaProviders = { ...quotaProviderPrefs };
+		}
+		saveState(state);
+	}
+
+	function magpieRouteQuotaId(model: ExtensionContext["model"]): string | undefined {
+		if (model?.provider !== "magpie" || !model.id) return undefined;
+		const [route] = model.id.split("/");
+		switch (route) {
+			case "codex":
+				return magpieCodexQuotaUrl(model) ? MAGPIE_CODEX_QUOTA_ID : undefined;
+			case "opencode-go":
+				return "opencode-go";
+			case "deepseek":
+				return "deepseek";
+			case "rainyun":
+				return "rainyun";
+			case "grok":
+				return "grok";
+			default:
+				return undefined;
+		}
+	}
+
+	function activeQuotaProviderId(model = activeCtx?.model): string | undefined {
+		const routed = magpieRouteQuotaId(model);
+		if (routed) return routed;
+		const eventId = activeUsageEvent?.status === "ready" ? activeUsageEvent.providerId : undefined;
+		if (eventId && eventId === model?.provider) return eventId;
+		return model?.provider;
+	}
+
+	function isQuotaProviderEnabled(id: string): boolean {
+		const pref = quotaProviderPrefs[id];
+		return typeof pref === "boolean" ? pref : id === activeQuotaProviderId();
+	}
+
+	function isQuotaProviderExpanded(id: string): boolean {
+		const override = quotaExpandedState.get(id);
+		return override ?? id === activeQuotaProviderId();
+	}
+
+	function toggleQuotaProviderVisible(id: string): void {
+		const enabled = !isQuotaProviderEnabled(id);
+		// JSON preserves insertion order for provider names. Re-enabling moves the entry to the end.
+		if (enabled) delete quotaProviderPrefs[id];
+		quotaProviderPrefs[id] = enabled;
+		persistPrefs();
+		requestRender();
 	}
 
 	function requestRender(): void {
@@ -985,78 +1296,172 @@ export default function nvimSidebarExtension(pi: ExtensionAPI): void {
 	}
 
 	async function refreshAllQuotas(): Promise<void> {
-		const auth = loadAuthMap();
-		const activeProvider = activeCtx?.model?.provider;
-		const results: QuotaProviderSummary[] = [];
+		const epoch = sessionEpoch;
+		const refreshId = ++quotaRefreshId;
+		const model = activeCtx?.model;
+		const isCurrentRefresh = () => epoch === sessionEpoch && refreshId === quotaRefreshId;
+		const fetched = new Map<string, QuotaProviderSummary>();
+		const fetchedPriority = new Map<string, number>();
+		const attempted = new Set<string>();
 		const tasks: Array<Promise<void>> = [];
+		const merge = (summary: QuotaProviderSummary, priority = 1) => {
+			if ((fetchedPriority.get(summary.id) ?? -1) > priority) return;
+			fetched.set(summary.id, summary);
+			fetchedPriority.set(summary.id, priority);
+		};
 
-		// 1. DeepSeek official API key (auth.json or env)
-		const dsKey = auth.deepseek?.key?.trim() || process.env.DEEPSEEK_API_KEY?.trim();
-		if (dsKey) {
+		// Keep the active subscription provider's previous sample stale-capable when its live event is unavailable.
+		const modelProvider = model?.provider;
+		const previousActiveSub =
+			modelProvider && quotaCatalog.get(modelProvider)?.kind === "subscription"
+				? quotaCatalog.get(modelProvider)
+				: undefined;
+		if (previousActiveSub) attempted.add(previousActiveSub.id);
+
+		// 1. Magpie quota endpoint (GPT Plus and OpenCode Go plan)
+		const magpieDiscovery = discoverMagpieQuotaUrl(model);
+		const magpieUrl = magpieDiscovery.url;
+		let dropMagpieCache = false;
+		let magpieResult: MagpieQuotaFetchResult | undefined;
+		const previousMagpieQuotaIds = lastMagpieQuotaIds;
+		let nextMagpieQuotaIds: Set<string> | undefined;
+		if (magpieUrl) {
+			if (lastMagpieQuotaUrl && lastMagpieQuotaUrl !== magpieUrl) dropMagpieCache = true;
 			tasks.push(
-				fetchDeepSeekSummary(dsKey).then((s) => {
-					if (s) results.push(s);
+				fetchMagpieQuotas(magpieUrl).then((result) => {
+					if (!result) return;
+					magpieResult = result;
+					for (const summary of result.summaries) merge(summary);
 				}),
 			);
-		}
-
-		// 2. OpenRouter official API key
-		const orKey = auth.openrouter?.key?.trim() || process.env.OPENROUTER_API_KEY?.trim();
-		if (orKey) {
-			tasks.push(
-				fetchOpenRouterSummary(orKey).then((s) => {
-					if (s) results.push(s);
-				}),
-			);
-		}
-
-		// 3. Moonshot official API key
-		const msKey = auth.moonshot?.key?.trim() || process.env.MOONSHOT_API_KEY?.trim();
-		if (msKey) {
-			tasks.push(
-				fetchMoonshotSummary(msKey).then((s) => {
-					if (s) results.push(s);
-				}),
-			);
-		}
-
-		// 4. OpenCode Go when NOT the currently active model provider (active one comes from @specode/pi-subscription-usage)
-		const goKey = auth["opencode-go"]?.key?.trim() || process.env.OPENCODE_API_KEY?.trim();
-		if (goKey && activeProvider !== "opencode-go") {
-			tasks.push(
-				fetchOpenCodeGoDirect(goKey).then((s) => {
-					if (s) results.push(s);
-				}),
-			);
-		}
-
-		// 5. Other configured API-key providers without public balance endpoints
-		const handledIds = new Set(["deepseek", "openrouter", "moonshot", "opencode-go"]);
-		if (activeUsageEvent?.status === "ready" && activeUsageEvent.providerId) {
-			handledIds.add(activeUsageEvent.providerId);
-		}
-		for (const [provId, entry] of Object.entries(auth)) {
-			if (handledIds.has(provId)) continue;
-			if (entry?.type === "api_key" && entry.key) {
-				results.push({
-					id: provId,
-					label: providerShortLabel(provId),
-					kind: "apikey",
-					detailText: "API key",
-				});
+		} else if (magpieDiscovery.readFailed) {
+			for (const id of lastMagpieQuotaIds) {
+				if (quotaCatalog.has(id)) attempted.add(id);
 			}
 		}
 
-		await Promise.all(tasks);
-		// Stable ordering: subscriptions -> balances -> api keys
-		const order = { subscription: 0, balance: 1, apikey: 2 };
-		results.sort((a, b) => order[a.kind] - order[b.kind] || a.label.localeCompare(b.label));
-		extraQuotas = results;
+		const authState = loadAuthState();
+		const auth = authState.entries;
+		if (authState.readFailed) {
+			for (const id of ["deepseek", "openrouter", "moonshot", "opencode-go"]) {
+				if (quotaCatalog.has(id)) attempted.add(id);
+			}
+		}
+
+		// 3. Balance providers (only shown when the endpoint returns valid data)
+		const dsKey = auth.deepseek?.key?.trim() || process.env.DEEPSEEK_API_KEY?.trim();
+		if (dsKey) {
+			attempted.add("deepseek");
+			tasks.push(
+				fetchDeepSeekSummary(dsKey).then((s) => {
+					if (s) merge(s, 2);
+				}),
+			);
+		}
+		const orKey = auth.openrouter?.key?.trim() || process.env.OPENROUTER_API_KEY?.trim();
+		if (orKey) {
+			attempted.add("openrouter");
+			tasks.push(
+				fetchOpenRouterSummary(orKey).then((s) => {
+					if (s) merge(s, 2);
+				}),
+			);
+		}
+		const msKey = auth.moonshot?.key?.trim() || process.env.MOONSHOT_API_KEY?.trim();
+		if (msKey) {
+			attempted.add("moonshot");
+			tasks.push(
+				fetchMoonshotSummary(msKey).then((s) => {
+					if (s) merge(s, 2);
+				}),
+			);
+		}
+
+		// 4. OpenCode Go is always fetched directly when a key exists, even while active.
+		const goKey = auth["opencode-go"]?.key?.trim() || process.env.OPENCODE_API_KEY?.trim();
+		if (goKey) {
+			attempted.add("opencode-go");
+			tasks.push(
+				fetchOpenCodeGoDirect(goKey).then((s) => {
+					if (s) merge(s, 2);
+				}),
+			);
+		}
+
+		await Promise.allSettled(tasks);
+		if (!isCurrentRefresh()) return;
+
+		if (magpieUrl) {
+			if (magpieResult) {
+				nextMagpieQuotaIds = new Set(magpieResult.presentIds);
+				for (const id of magpieResult.presentIds) attempted.add(id);
+			} else {
+				for (const id of previousMagpieQuotaIds) {
+					if (quotaCatalog.has(id)) attempted.add(id);
+				}
+			}
+		}
+
+		const next = new Map<string, QuotaProviderSummary>();
+		const stale = new Set<string>();
+		for (const id of attempted) {
+			const fresh = fetched.get(id);
+			if (fresh) {
+				next.set(id, fresh);
+			} else {
+				if (dropMagpieCache && previousMagpieQuotaIds.has(id) && !(id === "opencode-go" && goKey)) continue;
+				const prev = quotaCatalog.get(id);
+				if (prev) {
+					next.set(id, prev);
+					stale.add(id);
+				}
+			}
+		}
+
+		// Re-apply the latest subscription event at commit time so an event arriving
+		// during the network refresh is not overwritten by an older snapshot.
+		const latestModel = activeCtx?.model;
+		const latestEvent = activeUsageEvent;
+		if (
+			latestEvent?.status === "ready" &&
+			latestEvent.providerId &&
+			latestEvent.windows?.length &&
+			(!latestModel || latestEvent.providerId === latestModel.provider)
+		) {
+			next.set(latestEvent.providerId, {
+				id: latestEvent.providerId,
+				label: providerShortLabel(latestEvent.providerId),
+				kind: "subscription",
+				windows: latestEvent.windows,
+			});
+			stale.delete(latestEvent.providerId);
+		} else if (latestModel?.provider) {
+			const prevSub = quotaCatalog.get(latestModel.provider);
+			if (prevSub?.kind === "subscription" && !next.has(prevSub.id)) {
+				next.set(prevSub.id, prevSub);
+				stale.add(prevSub.id);
+			}
+		}
+		if (magpieUrl) lastMagpieQuotaUrl = magpieUrl;
+		if (nextMagpieQuotaIds) lastMagpieQuotaIds = nextMagpieQuotaIds;
+		quotaCatalog = next;
+		quotaStale = stale;
 		quotaInitialized = true;
 		requestRender();
 	}
 
 	function handleRowAction(action: RowAction, event: TuiMouseEvent, width: number): void {
+		if (
+			quotaMenuOpen &&
+			action.kind !== "quota-header" &&
+			action.kind !== "open-quota-menu" &&
+			action.kind !== "toggle-quota-visible" &&
+			action.kind !== "quota-provider" &&
+			action.kind !== "refresh-quota"
+		) {
+			quotaMenuOpen = false;
+			requestRender();
+		}
 		if (action.kind === "header-click") {
 			void refreshGitAndTree();
 			void refreshAllQuotas();
@@ -1109,12 +1514,56 @@ export default function nvimSidebarExtension(pi: ExtensionAPI): void {
 			activeCtx.ui.notify("Press Enter to switch project session", "info");
 			return;
 		}
-		if (action.kind === "toggle-quota-provider") {
-			if (expandedQuotaProviders.has(action.providerId)) {
-				expandedQuotaProviders.delete(action.providerId);
-			} else {
-				expandedQuotaProviders.add(action.providerId);
+		// The menu glyph is at width - 4, with ↻ two columns to its left.
+		if (action.kind === "quota-header" && event.x >= width - 7 && event.x < width - 4) {
+			action = { kind: "refresh-quota" };
+		}
+		if (action.kind === "quota-header") {
+			if (quotaMenuOpen) {
+				quotaMenuOpen = false;
+				requestRender();
+				return;
 			}
+			if (event.x >= width - 4) {
+				quotaMenuOpen = true;
+				requestRender();
+				return;
+			}
+			quotaCardCollapsed = !quotaCardCollapsed;
+			persistPrefs();
+			requestRender();
+			return;
+		}
+		if (action.kind === "open-quota-menu") {
+			quotaMenuOpen = true;
+			requestRender();
+			return;
+		}
+		if (action.kind === "toggle-quota-visible") {
+			toggleQuotaProviderVisible(action.providerId);
+			return;
+		}
+		if (action.kind === "quota-provider") {
+			if (event.x >= width - 4) {
+				toggleQuotaProviderVisible(action.providerId);
+				return;
+			}
+			if (action.primary === "expand-card") {
+				quotaCardCollapsed = false;
+				persistPrefs();
+				requestRender();
+				return;
+			}
+			if (action.primary === "expand") {
+				quotaExpandedState.set(
+					action.providerId,
+					!isQuotaProviderExpanded(action.providerId),
+				);
+				requestRender();
+				return;
+			}
+			void refreshAllQuotas();
+			activeCtx?.ui.notify("Refreshing sidebar quotas…", "info");
 			requestRender();
 			return;
 		}
@@ -1129,7 +1578,7 @@ export default function nvimSidebarExtension(pi: ExtensionAPI): void {
 		}
 		if (action.kind === "refresh-quota") {
 			void refreshAllQuotas();
-			activeCtx?.ui.notify("Quota refreshed (/usage for full breakdown)", "info");
+			activeCtx?.ui.notify("Refreshing sidebar quotas…", "info");
 		}
 	}
 
@@ -1408,6 +1857,12 @@ export default function nvimSidebarExtension(pi: ExtensionAPI): void {
 		return out;
 	}
 
+	let contextLabel = "";
+	pi.events.on("mycfg:context", (label: unknown) => {
+		contextLabel = typeof label === "string" ? label : "";
+		requestRender();
+	});
+
 	function buildHeaderRows(width: number): Array<{ text: string; action?: RowAction }> {
 		const theme = activeTheme;
 		if (!theme || width < 10) return [];
@@ -1450,6 +1905,7 @@ export default function nvimSidebarExtension(pi: ExtensionAPI): void {
 		return [
 			{ text: row1, action: { kind: "header-click" } },
 			{ text: row2, action: { kind: "tab-bar" } },
+			...(contextLabel ? [{ text: theme.fg("muted", truncateToWidth(` ${contextLabel}`, width)) }] : []),
 			{ text: rule },
 		];
 	}
@@ -1586,96 +2042,205 @@ export default function nvimSidebarExtension(pi: ExtensionAPI): void {
 			text: " " + b("│ ") + padLine(content, innerW) + b(" │") + " ",
 			action,
 		});
+		const activeId = activeQuotaProviderId();
+		const order = { subscription: 0, balance: 1 };
+		const providers = [...quotaCatalog.values()].sort((a, c) => {
+			const aActive = a.id === activeId ? 0 : 1;
+			const cActive = c.id === activeId ? 0 : 1;
+			return aActive - cActive || order[a.kind] - order[c.kind] || a.label.localeCompare(c.label);
+		});
+		const displayPct = (w: UsageStatusWindow) => Math.round(w.remainingPercent);
+		const pctRole = (usedPct: number) => (usedPct >= 90 ? "error" : usedPct >= 70 ? "warning" : "muted");
+		const windowUnitRank = (w: UsageStatusWindow): number => {
+			const kind = w.kind.toLowerCase();
+			const label = w.label.toLowerCase().replace(/\s+/g, "");
+			if (kind.includes("month") || label.includes("1m") || label.includes("30d")) return 4;
+			if (kind.includes("week") || label.includes("1w") || label.includes("7d")) return 3;
+			if (kind.includes("day") || label.includes("1d") || label.includes("24h")) return 2;
+			if (kind.includes("hour") || kind.includes("rolling") || label.includes("5h") || label.includes("1h")) return 1;
+			return 0;
+		};
+		const summaryStyled = (prov: QuotaProviderSummary): string => {
+			if (prov.kind === "subscription" && prov.windows && prov.windows.length > 0) {
+				const w = [...prov.windows].sort((a, b) => windowUnitRank(b) - windowUnitRank(a))[0];
+				const used = Math.round(w.usedPercent);
+				return `${theme.fg("dim", w.label)} ${theme.fg(pctRole(used), `${displayPct(w)}%`)}`;
+			}
+			if (prov.kind === "balance" && prov.balanceText) return theme.fg("success", prov.balanceText);
+			if (prov.detailText) return theme.fg("dim", prov.detailText);
+			return "";
+		};
+		const withStale = (id: string, summary: string) =>
+			quotaStale.has(id) ? `${theme.fg("warning", "~")}${summary}` : summary;
+		const summaryForRow = (prov: QuotaProviderSummary, leftPlain: string, reserveRight: number): string => {
+			const maxRight = innerW - visibleWidth(leftPlain) - 1 - reserveRight;
+			const summary = withStale(prov.id, summaryStyled(prov));
+			if (visibleWidth(summary) <= maxRight) return summary;
+			return truncateToWidth(summary, Math.max(1, maxRight), "…");
+		};
 
-		// Gather active subscription + all other configured providers
-		const activeProvId = activeUsageEvent?.status === "ready" ? activeUsageEvent.providerId : undefined;
-		const activeSub: QuotaProviderSummary | undefined =
-			activeProvId && activeUsageEvent?.windows && activeUsageEvent.windows.length > 0
-				? {
-						id: activeProvId,
-						label: providerShortLabel(activeProvId),
-						kind: "subscription",
-						windows: activeUsageEvent.windows,
-					}
-				: undefined;
-
-		const allProviders: QuotaProviderSummary[] = [];
-		if (activeSub) allProviders.push(activeSub);
-		for (const p of extraQuotas) {
-			if (p.id !== activeProvId) allProviders.push(p);
-		}
-
-		// Top rounded border:  ╭─ Quota ───╮
-		const titleText = " Quota ";
-		const fillLen = Math.max(0, boxW - 3 - visibleWidth(titleText));
+		const narrowTitle = innerW < 18;
+		const arrow = quotaCardCollapsed ? "▸" : "▾";
+		const titlePlain = quotaMenuOpen
+			? narrowTitle
+				? " Menu "
+				: " Providers "
+			: narrowTitle
+				? " Quota "
+				: ` ${arrow} Quota `;
+		const titleStyled =
+			quotaMenuOpen || narrowTitle
+				? theme.bold(theme.fg("muted", titlePlain))
+				: ` ${theme.fg("dim", arrow)} ${theme.bold(theme.fg("muted", "Quota"))} `;
+		const rightGlyph = quotaMenuOpen ? "✕" : "≡";
+		const rightGlyphStyled = theme.fg(quotaMenuOpen ? "muted" : "accent", rightGlyph);
+		const controls = theme.fg("accent", "↻") + " " + rightGlyphStyled;
+		const fillLen = Math.max(0, boxW - 4 - visibleWidth(titlePlain) - visibleWidth(controls));
 		out.push({
-			text: " " + b("╭─") + theme.bold(theme.fg("muted", titleText)) + b("─".repeat(fillLen) + "╮") + " ",
-			action: { kind: "refresh-quota" },
+			text: " " + b("╭─") + titleStyled + b("─".repeat(fillLen)) + controls + b("─╮") + " ",
+			action: { kind: "quota-header" },
 		});
 
-		if (allProviders.length === 0) {
-			const msg = quotaInitialized ? "Run /usage to inspect" : "Loading quota…";
-			out.push(boxRow(theme.fg("dim", msg), { kind: "refresh-quota" }));
+		if (quotaMenuOpen) {
+			if (providers.length === 0) {
+				out.push(boxRow(theme.fg("dim", quotaInitialized ? "No quota providers" : "Loading quota…")));
+			}
+			for (const prov of providers) {
+				const enabled = isQuotaProviderEnabled(prov.id);
+				const markPlain = enabled ? "◉" : "○";
+				const mark = enabled ? theme.fg("success", markPlain) : theme.fg("dim", markPlain);
+				const label = enabled
+					? prov.id === activeId
+						? theme.bold(theme.fg("accent", prov.label))
+						: theme.fg("text", prov.label)
+					: theme.fg("dim", prov.label);
+				out.push(
+					boxRow(
+						leftRight(
+							`${mark} ${label}`,
+							summaryForRow(prov, `${markPlain} ${prov.label}`, 0),
+							innerW,
+						),
+						{
+							kind: "toggle-quota-visible",
+							providerId: prov.id,
+						},
+					),
+				);
+			}
+			out.push(boxRow(theme.fg("muted", " ↻ Refresh"), { kind: "refresh-quota" }));
 			out.push({ text: " " + b(`╰${"─".repeat(Math.max(0, boxW - 2))}╯`) + " " });
 			return out;
 		}
 
-		const barW = innerW >= 24 ? 6 : 4;
+		const bottom = { text: " " + b(`╰${"─".repeat(Math.max(0, boxW - 2))}╯`) + " " };
+		const emptyRows = () => {
+			out.push(boxRow(theme.fg("dim", quotaInitialized ? "No active quota" : "Loading quota…")));
+			out.push(
+				boxRow(leftRight(theme.fg("muted", "Open provider menu"), theme.fg("muted", "≡"), innerW), {
+					kind: "open-quota-menu",
+				}),
+			);
+			out.push(bottom);
+			return out;
+		};
 
-		for (const prov of allProviders) {
-			if (prov.kind === "subscription" && prov.windows && prov.windows.length > 0) {
-				const isActive = prov.id === activeProvId;
-				const isExpanded = isActive || expandedQuotaProviders.has(prov.id);
-
-				if (!isExpanded) {
-					const summary = prov.windows
-						.slice(0, 2)
-						.map((w) => {
-							const pct = Math.round(w.usedPercent);
-							const r = pct >= 90 ? "error" : pct >= 70 ? "warning" : "muted";
-							return `${theme.fg("dim", w.label)} ${theme.fg(r, `${pct}%`)}`;
-						})
-						.join(" ");
-					out.push(
-						boxRow(leftRight(theme.fg("dim", `▸ ${prov.label}`), summary, innerW), {
-							kind: "toggle-quota-provider",
-							providerId: prov.id,
-						}),
-					);
-					continue;
-				}
-
-				const badge = isActive ? theme.fg("accent", `● ${prov.label}`) : theme.fg("muted", `▾ ${prov.label}`);
-				out.push(
-					boxRow(theme.bold(badge), {
-						kind: "toggle-quota-provider",
-						providerId: prov.id,
-					}),
-				);
-				for (const w of prov.windows.slice(0, 3)) {
-					const usedPct = Math.round(w.usedPercent);
-					const bar = renderProgressBar(usedPct, barW, theme);
-					const pctRole = usedPct >= 90 ? "error" : usedPct >= 70 ? "warning" : "muted";
-					const pctStr = theme.fg(pctRole, `${usedPct}%`);
-					const resetStr = w.resetCountdown ? theme.fg("dim", ` ${w.resetCountdown}`) : "";
-					const lbl = theme.fg("dim", w.label.padEnd(2));
-					out.push(boxRow(leftRight(`${lbl} ${bar}`, `${pctStr}${resetStr}`, innerW)));
-				}
-			} else if (prov.kind === "balance" && prov.balanceText) {
-				out.push(
-					boxRow(
-						leftRight(theme.fg("muted", prov.label), theme.fg("success", prov.balanceText), innerW),
-						{ kind: "refresh-quota" },
-					),
-				);
-			} else if (prov.kind === "apikey" && prov.detailText) {
-				out.push(
-					boxRow(leftRight(theme.fg("dim", prov.label), theme.fg("dim", prov.detailText), innerW)),
-				);
-			}
+		// Keep menu rows stationary while toggling. An implicit current provider follows explicit picks.
+		const rank = new Map(Object.keys(quotaProviderPrefs).map((id, i) => [id, i] as const));
+		const visible = providers.filter((p) => isQuotaProviderEnabled(p.id))
+			.sort((a, b) => (rank.get(a.id) ?? rank.size) - (rank.get(b.id) ?? rank.size));
+		if (visible.length === 0) return emptyRows();
+		if (quotaCardCollapsed) {
+			const primary = visible[0];
+			const extra = visible.length - 1;
+			const markerPlain = primary.id === activeId ? "● " : "";
+			const marker = primary.id === activeId ? theme.fg("accent", markerPlain) : "";
+			const name =
+				primary.id === activeId
+					? theme.bold(theme.fg("accent", primary.label))
+					: theme.fg("text", primary.label);
+			const extraText = extra > 0 ? theme.fg("dim", ` +${extra}`) : "";
+			const summary = summaryForRow(
+				primary,
+				`${markerPlain}${primary.label}`,
+				2 + visibleWidth(extraText),
+			);
+			const right = `${summary}${extraText} ${theme.fg("success", "◉")}`;
+			out.push(
+				boxRow(leftRight(`${marker}${name}`, right, innerW), {
+					kind: "quota-provider",
+					providerId: primary.id,
+					primary: "expand-card",
+				}),
+			);
+			out.push(bottom);
+			return out;
 		}
 
-		out.push({ text: " " + b(`╰${"─".repeat(Math.max(0, boxW - 2))}╯`) + " " });
+		const visGlyph = theme.fg("success", "◉");
+
+		for (const prov of visible) {
+			const isActive = prov.id === activeId;
+			const hasWindows = prov.kind === "subscription" && !!prov.windows && prov.windows.length > 0;
+			const expanded = hasWindows && isQuotaProviderExpanded(prov.id);
+			const marker = isActive ? theme.fg("accent", "● ") : "";
+			const name = isActive ? theme.bold(theme.fg("accent", prov.label)) : theme.fg("text", prov.label);
+			const staleMark = quotaStale.has(prov.id) ? theme.fg("warning", "~") : "";
+
+			if (hasWindows) {
+				const foldGlyph = expanded ? "▾" : "▸";
+				const fold = theme.fg("dim", foldGlyph);
+				const leftPlain = `${foldGlyph} ${isActive ? "● " : ""}${prov.label}`;
+				const right = expanded
+					? `${staleMark}${visGlyph}`
+					: `${summaryForRow(prov, leftPlain, 2)} ${visGlyph}`;
+				out.push(
+					boxRow(leftRight(`${fold} ${marker}${name}`, right, innerW), {
+						kind: "quota-provider",
+						providerId: prov.id,
+						primary: "expand",
+					}),
+				);
+				if (!expanded) continue;
+				const now = Date.now();
+				for (const w of prov.windows!.slice(0, 3)) {
+					const usedPct = Math.round(w.usedPercent);
+					const remainingPct = Math.round(w.remainingPercent);
+					const percentText = `${remainingPct}%`;
+					const countdown = w.resetAt === undefined ? w.resetCountdown : formatCountdownMs(w.resetAt - now);
+					const layoutFor = (cd: string | undefined) => {
+						const rightPlain = `${percentText}${cd ? ` ${cd}` : ""}`;
+						const fixedWidth = 2 + visibleWidth(w.label) + 2 + visibleWidth(rightPlain);
+						return { countdown: cd, barW: Math.min(10, Math.max(0, innerW - fixedWidth)) };
+					};
+					let layout = layoutFor(countdown);
+					if (layout.barW < 6 && countdown) {
+						const compacted = countdown.match(/^<?\d+[dhm]/)?.[0];
+						if (compacted && compacted !== countdown) layout = layoutFor(compacted);
+					}
+					const { barW } = layout;
+					const pctStyled = theme.fg(pctRole(usedPct), percentText);
+					const resetStyled = layout.countdown ? theme.fg("dim", ` ${layout.countdown}`) : "";
+					if (barW >= 4) {
+						const bar = renderProgressBar(remainingPct, barW, theme);
+						out.push(boxRow(`  ${theme.fg("dim", w.label)} ${bar} ${pctStyled}${resetStyled}`));
+					} else {
+						out.push(boxRow(leftRight(`  ${theme.fg("dim", w.label)}`, `${pctStyled}${resetStyled}`, innerW)));
+					}
+				}
+				continue;
+			}
+
+			out.push(
+				boxRow(leftRight(`${marker}${name}`, `${withStale(prov.id, summaryStyled(prov))} ${visGlyph}`, innerW), {
+					kind: "quota-provider",
+					providerId: prov.id,
+					primary: "refresh",
+				}),
+			);
+		}
+
+		out.push(bottom);
 		return out;
 	}
 
@@ -2031,8 +2596,40 @@ export default function nvimSidebarExtension(pi: ExtensionAPI): void {
 		if (!payload || typeof payload !== "object") return;
 		const evt = payload as UsageStatusEvent;
 		if (evt.v !== 1) return;
+		const currentModelProvider = activeCtx?.model?.provider;
+		const eventProviderId = (evt as { providerId?: unknown }).providerId;
+		if (
+			typeof eventProviderId === "string" &&
+			eventProviderId &&
+			currentModelProvider &&
+			eventProviderId !== currentModelProvider
+		) {
+			return;
+		}
 		activeUsageEvent = evt;
 		quotaInitialized = true;
+		if (!activeCtx) {
+			requestRender();
+			return;
+		}
+		if (evt.status === "ready" && evt.providerId && evt.windows?.length) {
+			const next = new Map(quotaCatalog);
+			next.set(evt.providerId, {
+				id: evt.providerId,
+				label: providerShortLabel(evt.providerId),
+				kind: "subscription",
+				windows: evt.windows,
+			});
+			quotaCatalog = next;
+			if (quotaStale.has(evt.providerId)) {
+				const nextStale = new Set(quotaStale);
+				nextStale.delete(evt.providerId);
+				quotaStale = nextStale;
+			}
+			requestRender();
+			return;
+		}
+		void refreshAllQuotas();
 		requestRender();
 	});
 
@@ -2050,6 +2647,17 @@ export default function nvimSidebarExtension(pi: ExtensionAPI): void {
 		sessionEpoch += 1;
 		activeCtx = ctx;
 		expandedDirs.clear();
+		const keepEventProvider = activeUsageEvent?.status === "ready" ? activeUsageEvent.providerId : undefined;
+		if (!keepEventProvider || !ctx.model || keepEventProvider !== ctx.model.provider) {
+			activeUsageEvent = undefined;
+		}
+		quotaCatalog = new Map();
+		quotaStale = new Set();
+		quotaInitialized = false;
+		lastMagpieQuotaUrl = undefined;
+		lastMagpieQuotaIds = new Set();
+		quotaExpandedState.clear();
+		quotaMenuOpen = false;
 		attachProbe(ctx);
 		if (ctx.mode !== "tui") return;
 		refreshTodos(ctx);
@@ -2072,6 +2680,7 @@ export default function nvimSidebarExtension(pi: ExtensionAPI): void {
 	pi.on("model_select", async (_event, ctx) => {
 		activeCtx = ctx;
 		if (ctx.mode !== "tui") return;
+		quotaMenuOpen = false;
 		void refreshAllQuotas();
 	});
 
@@ -2109,6 +2718,14 @@ export default function nvimSidebarExtension(pi: ExtensionAPI): void {
 		draggingDivider = false;
 		todoTasks = [];
 		todoModalOpen = false;
+		activeUsageEvent = undefined;
+		quotaCatalog = new Map();
+		quotaStale = new Set();
+		quotaInitialized = false;
+		lastMagpieQuotaUrl = undefined;
+		lastMagpieQuotaIds = new Set();
+		quotaExpandedState.clear();
+		quotaMenuOpen = false;
 		restoreLayout();
 		activeTui = undefined;
 		activeCtx = undefined;
@@ -2129,6 +2746,7 @@ export default function nvimSidebarExtension(pi: ExtensionAPI): void {
 		handler: async (ctx) => {
 			if (ctx.mode !== "tui") return;
 			enabled = !enabled;
+			quotaMenuOpen = false;
 			scheduleSync();
 			requestRender();
 		},

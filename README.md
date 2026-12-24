@@ -69,7 +69,7 @@ Hyprland（`Super` 即 `Mod`，定义在 [`hypr/binds.lua`](hypr/binds.lua)）�
 | `Mod+,` / `Mod+.` | 将窗口并入当前列 / 弹出当前列（`scrolling` 布局） |
 | `Mod+[` / `Mod+]` | 智能并入或弹出左/右相邻列（`scrolling` 布局） |
 | `Mod+R` / `Mod+Shift+R` | 切换下/上一个列宽预设（`scrolling`）；`Mod+R` 在 `dwindle` 切分割、`master` 交换主窗 |
-| `Mod+F` / `Mod+Shift+F` / `Mod+Ctrl+F` | 最大化 / 全屏 / 扩展列宽至可用空间（`scrolling`） |
+| `Mod+F` / `Mod+Shift+F` / `Mod+Ctrl+F` | 最大化 / 全屏 / 扩展列宽至可用空间（`scrolling`）。允许应用激活窗口，忽略应用发起的最大化请求（含标题栏按钮），保留 F11 和视频全屏。 |
 | `Mod+C` / `Mod+Ctrl+C` | 居中当前浮窗或 `scrolling` 活动列 / 适配可见列（`scrolling`） |
 | `Mod+-` / `Mod+=`（加 `Shift` 调高度） | 增量缩小/放大宽度（浮窗及其他布局 ±40px，`scrolling` 平铺 ±10% 列宽）或高度（±40px），支持长按连发 |
 | `Mod+X` / `Mod+Shift+X` | 切换浮动 / 热切换新窗口默认浮动（居中）或平铺（含通知） |
@@ -178,6 +178,41 @@ greetd 的两个文件（`/etc/greetd/config.toml`、`/etc/pam.d/greetd`）装�
 成功的迁移在 `${XDG_STATE_HOME:-$HOME/.local/state}/my_config/migrations` 下记录 marker；
 可用 `MYCONFIG_STATE_DIR` 覆盖整个目录。失败不记 marker，并停止后续迁移。
 配置退役后需要清理旧路径、或有一次性状态修复时写一条迁移，遵守 [迁移约定](migrations/README.md)。
+
+## Pi Agent
+
+### 终端启动
+
+`./install.sh --apply --pi` 会将 `pi/launcher` 安装为 `~/.local/bin/pi`，要求系统 Pi 位于 `/usr/bin/pi`。已有终端若仍命中旧路径，运行 `rehash`（Zsh）或 `hash -r`（Bash），再用 `command -v pi` 确认。
+
+终端启动时，Pi 和子进程使用私有临时目录，只有 `jiti` 子目录链接到 `${XDG_CACHE_HOME:-$HOME/.cache}/pi/jiti`。首次启动或扩展更新后会生成缓存。缓存目录权限不合要求或链接冲突时会警告并禁用当次 Jiti 文件缓存。`PI_OFFLINE=1` 关闭启动版本检查、包更新检查和官方模型目录刷新，也会限制缺失工具和包的自动下载。模型对话仍可联网。手动 `pi update`、`pi install` 以及非终端调用直接使用系统 CLI。需要原始启动行为时可运行 `/usr/bin/pi`。
+
+### 单独更新 Pi 界面扩展
+
+在可信的本地 checkout 中，用个人终端执行 `./install.sh --pi-ui=nvim-sidebar --apply`。脚本先显示实机与仓库的差异，输入 `nvim-sidebar` 确认，其他输入取消。去掉 `--apply` 可只预览。也支持 `boxed-editor`、`hermes-header` 和 `turn-metrics`，每次选一个。更新前仍需审查和测试，界面扩展也能执行代码。
+
+此模式要求清单映射与既有普通文件匹配，拒绝符号链接，使用确认时的快照原子替换为 0644 并逐字节校验。它不运行全量安装、压缩同步或收尾任务。更新后重启 Pi。终端确认用于防误操作，不能验证操作者身份，也不会赋予 Agent 额外权限。
+
+### 同步全部 Pi 文件
+
+只同步 Pi 时运行 `./install.sh --apply --pi`，完成后重启 Pi。已有运行设置和模型目录会保留，`--restore-state` 会重置这些文件。安装和 Magpie 交互会话启动时会同步压缩预算，并将 `magpie/codex/gpt-6.3-astra` 的旧 272,000 窗口迁移到 872,000，其他窗口保持原值。此迁移基于本机已开启的上游容量。Magpie 重新生成旧窗口后再次同步也会执行迁移。
+
+### 上下文设置
+
+在 Pi 中输入 `/ctx` 打开与 `/guardian` 同样的底部面板。首屏可选择压缩模型，查看当前有效窗口、用量和压缩点，设置自动压缩和费用提示。进入「压缩预算」可修改当前模型的触发百分比与近期保留量。Magpie 模型恢复默认时重新应用分档策略，其他模型按 Pi 报告的上下文窗口计算预算，恢复默认时移除该模型的覆盖并继承全局预算，无需 `models.json`。用 ↑↓ 或 j/k 移动，Enter 确认，Esc 逐级返回。菜单显示的全局开关可能被项目设置覆盖。修改预算或模型目录后重启 Pi。侧边栏显示触发比例和距阈值的剩余量，压缩后等下一轮回复再计量。压缩记录列出当前分支最近五次摘要请求的用量和估算费用。
+
+| 上下文窗口 | 超过窗口比例时压缩 | 近期原文目标 |
+|---|---:|---:|
+| 小于 256,000 | 60% | 20,000 |
+| 256,000 至 499,999 | 60% | 40,000 |
+| 500,000 至 999,999 | 55% | 60,000 |
+| 1,000,000 及以上 | 45% | 100,000 |
+
+保留量最多为触发点的一半。运行 `python3 tools/pi-compaction.py` 可只读预览，添加 `--apply` 保存。脚本按完整模型 ID 更新 `compaction.modelOverrides`，仅管理与 `mycfgCompactionGenerated` 一致的条目，已有手动覆盖继续生效。Magpie 目录变化后可切换到 Magpie 模型，在 `/ctx` 手动同步。
+
+压缩模型可跟随主会话（原生或结构化），也可选择 Pi 注册表中的任意可用对话模型。按 `/` 搜索完整模型 ID，★ 标记轮换范围内的模型。选定固定模型后按其支持的档位优先使用 low，保留 Pi 的切分和文件追踪，失败时回退原生压缩。保存前需确认所有会话将向该模型发送待压缩历史、工具输出和旧摘要。主会话模型仍由 `/model` 管理。选择后下次压缩生效。长期记忆由 `/memory` 单独管理。
+
+新会话快捷键是 `Alt+Shift+N`。普通选模和轮换会记住全局默认模型，轮换范围可用 `/scoped-models` 管理；启用轮换范围时，新会话会在范围内选取默认模型。
 
 ## 测试
 
