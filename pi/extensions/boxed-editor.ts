@@ -7,6 +7,7 @@ import {
 	type ExtensionAPI,
 	type ExtensionContext,
 	type KeybindingsManager,
+	type Theme,
 } from "@earendil-works/pi-coding-agent";
 import type { EditorTheme, TUI } from "@earendil-works/pi-tui";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
@@ -257,10 +258,17 @@ class BoxedEditor extends CustomEditor {
 	private readonly ctx: ExtensionContext;
 	private readonly cwd: string;
 	private readonly fallbackTheme: EditorTheme;
+	private readonly fallbackUiTheme?: Theme;
+	private assignedBorderColor?: (text: string) => string;
 	private persistedHistory: string[];
 	private wrappedOnSubmit?: (text: string) => void;
 
-	constructor(tui: TUI, theme: EditorTheme, keybindings: KeybindingsManager, ctx: ExtensionContext) {
+	constructor(
+		tui: TUI,
+		theme: EditorTheme,
+		keybindings: KeybindingsManager,
+		ctx: ExtensionContext,
+	) {
 		super(tui, theme, keybindings, { paddingX: 0 });
 		this.ctx = ctx;
 		let cwd = process.cwd();
@@ -271,6 +279,21 @@ class BoxedEditor extends CustomEditor {
 		}
 		this.cwd = cwd;
 		this.fallbackTheme = theme;
+		try {
+			this.fallbackUiTheme = ctx.ui.theme;
+		} catch {
+			this.fallbackUiTheme = undefined;
+		}
+
+		// Pi reassigns borderColor on thinking changes. Keep its callback only as a fallback.
+		Object.defineProperty(this, "borderColor", {
+			configurable: true,
+			enumerable: true,
+			get: () => (text: string) => this.paintBorder(text),
+			set: (handler: unknown) => {
+				this.assignedBorderColor = typeof handler === "function" ? (handler as (text: string) => string) : undefined;
+			},
+		});
 
 		// Wrap onSubmit so submitted [Image #N] tokens move cleanly into submitted registry
 		Object.defineProperty(this, "onSubmit", {
@@ -304,14 +327,35 @@ class BoxedEditor extends CustomEditor {
 		}
 	}
 
-	private currentTheme(): EditorTheme {
+	private currentTheme(): Theme {
+		const full = this.currentFullTheme();
+		if (full) return full;
+		// Last-resort fallback when the UI theme was unavailable during construction.
+		return this.fallbackTheme as unknown as Theme;
+	}
+
+	private currentFullTheme(): Theme | undefined {
 		try {
-			return this.ctx.ui.theme;
+			const thm = this.ctx.ui.theme;
+			if (typeof thm?.fg === "function") return thm;
 		} catch {
-			// After /reload or session replacement the old ctx is stale; keep rendering with
-			// the theme captured at construction instead of crashing the TUI.
-			return this.fallbackTheme;
+			// Stale ctx after reload/session replacement.
 		}
+		return this.fallbackUiTheme;
+	}
+
+	private paintBorder(text: string): string {
+		const thm = this.currentFullTheme();
+		if (thm) {
+			try {
+				if (this.getText().trimStart().startsWith("!")) return thm.getBashModeBorderColor()(text);
+				return thm.fg("dim", text);
+			} catch {
+				// Fall back to the assigned callback below.
+			}
+		}
+		if (this.assignedBorderColor) return this.assignedBorderColor(text);
+		return this.fallbackTheme.borderColor(text);
 	}
 
 	private commitActiveImagesForSubmit(text: string): void {
@@ -466,7 +510,7 @@ class BoxedEditor extends CustomEditor {
 		const thm = this.currentTheme();
 		const b = (s: string) => this.borderColor(s);
 		const isBash = this.getText().trimStart().startsWith("!");
-		const promptGlyph = isBash ? thm.fg("bashMode", "$") : thm.fg("accent", ">");
+		const promptGlyph = isBash ? thm.fg("bashMode", "$") : thm.fg("accent", "❯");
 		const firstPrefix = `${b("│")} ${promptGlyph} `;
 		const contPrefix = `${b("│")}   `;
 		const rightSuffix = ` ${b("│")}`;
@@ -510,46 +554,17 @@ class BoxedEditor extends CustomEditor {
 }
 
 export default function boxedEditorExtension(pi: ExtensionAPI): void {
-	let installTimer: ReturnType<typeof setTimeout> | undefined;
-
-	function installNow(ctx: ExtensionContext): void {
-		try {
-			if (ctx.mode !== "tui") return;
-			ctx.ui.setEditorComponent(
-				(tui, theme, keybindings) => new BoxedEditor(tui, theme, keybindings, ctx),
-			);
-		} catch {
-			// Ignore stale ctx after reload/session replacement.
-		}
-	}
-
-	function scheduleInstall(ctx: ExtensionContext): void {
-		try {
-			if (ctx.mode !== "tui") return;
-		} catch {
-			return;
-		}
-		if (installTimer) clearTimeout(installTimer);
-		// Defer one tick so our rounded-box editor installs after package session_start hooks (e.g. pi-powerline-footer)
-		installTimer = setTimeout(() => {
-			installTimer = undefined;
-			installNow(ctx);
-		}, 0);
-	}
-
-	pi.on("session_start", async (_event, ctx) => {
-		scheduleInstall(ctx);
-	});
-
-	pi.on("session_switch", async (_event, ctx) => {
-		scheduleInstall(ctx);
+	// Pi awaits every session_start handler (including Powerline) before discovery.
+	// A timer can fire during another extension's asynchronous startup.
+	pi.on("resources_discover", (_event, ctx) => {
+		if (ctx.mode !== "tui") return;
+		ctx.ui.setEditorComponent(
+			(tui, theme, keybindings) =>
+				new BoxedEditor(tui, theme, keybindings, ctx),
+		);
 	});
 
 	pi.on("session_shutdown", async () => {
-		if (installTimer) {
-			clearTimeout(installTimer);
-			installTimer = undefined;
-		}
 		const reg = getImageRegistry();
 		const hadActive = reg.active.size > 0;
 		reg.active.clear();

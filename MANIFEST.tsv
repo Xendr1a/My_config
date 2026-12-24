@@ -49,14 +49,18 @@ tmux/.tmux.conf	~/.config/tmux/.tmux.conf	user	oh-my-tmux 上游主文件，别�
 tmux/.tmux.conf.local	~/.config/tmux/.tmux.conf.local	user	本地自定义（前缀 Ctrl+x 兼容 Ctrl+b，开启 extended-keys 与无前缀高频快捷键）
 tmux/tmux.sh	~/.config/tmux/tmux.sh	user	旧的开机自启脚本（当前未启用）
 nvim/	~/.config/nvim/	user	lazy.nvim + 原生 LSP
+pi/launcher	~/.local/bin/pi	user	Pi 终端启动器，持久化 Jiti 缓存并关闭启动更新检查
 pi/AGENTS.md	~/.pi/agent/AGENTS.md	user	Pi Agent 全局工作纪律、工具协作与安全红线
 pi/APPEND_SYSTEM.md	~/.pi/agent/APPEND_SYSTEM.md	user	Pi Agent 常驻系统提示行为内核（证据分级、验证门禁、两击熔断与不可信数据隔离）
 pi/keybindings.json	~/.pi/agent/keybindings.json	user	Pi Agent 快捷键配置（避开本机 tmux/Kitty 占用键位）
-pi/models.json	~/.pi/agent/models.json	user	Pi Agent 自定义模型与 provider 覆盖配置（含本地 magpie 网关占位 key 与 rainyun 直连）
+pi/models.json	~/.pi/agent/models.json	user	Pi 模型目录初始种子，已有目录由 Magpie 或用户维护	state
 pi/settings.json	~/.pi/agent/settings.json	user	Pi Agent 初始配置种子（运行时会随模型/扩展状态漂移）	state
 pi/themes/github-dark.json	~/.pi/agent/themes/github-dark.json	user	Pi Agent Neovim 同款 GitHub Dark Default 高可读配色主题
 pi/extensions/powerline-footer/theme.json	~/.pi/agent/extensions/powerline-footer/theme.json	user	Pi Agent Powerline 底栏 GitHub Dark 配色（禁用彩色 think 渐变）
-pi/extensions/quick-commands.ts	~/.pi/agent/extensions/quick-commands.ts	user	Pi Agent 高频命令扩展（/exit、/continue、/retry）
+pi/extensions/quick-commands.ts	~/.pi/agent/extensions/quick-commands.ts	user	Pi Agent 高频命令扩展（/clear、/exit、/continue、/retry）
+pi/extensions/copy-format/	~/.pi/agent/extensions/copy-format/	user	Pi Agent 复制格式扩展（快捷键优先复制选区，否则复制最后一条回复的未折行 Markdown 原文）	mirror
+tools/pi-compaction.py	~/.pi/agent/context-sync.py	user	Pi 上下文配置同步与窗口迁移
+pi/extensions/context-settings.ts	~/.pi/agent/extensions/context-settings.ts	user	Pi /ctx 上下文设置和摘要
 pi/extensions/remember-model.ts	~/.pi/agent/extensions/remember-model.ts	user	Pi Agent 交互切换模型时自动记住上次使用的默认模型（写入 settings.json）
 pi/extensions/vim-select.ts	~/.pi/agent/extensions/vim-select.ts	user	Pi Agent 选择器 Neovim 键位扩展（hjkl 导航、/ 进入搜索、Esc 返回浏览，释放 Tab 原生用途）
 pi/extensions/notify-alacritty-fallback.ts	~/.pi/agent/extensions/notify-alacritty-fallback.ts	user	Pi Agent 智能桌面通知扩展（窗口/tmux 面板聚焦免打扰、权限审查/等待确认自动推送、后台 tmux 与 Alacritty 兼容）
@@ -66,6 +70,7 @@ pi/extensions/omp-tail-preview.ts	~/.pi/agent/extensions/omp-tail-preview.ts	use
 pi/extensions/codex-sandbox.ts	~/.pi/agent/extensions/codex-sandbox.ts	user	Pi Agent Codex 风格 bubblewrap 内核沙箱扩展（默认 workspace-write + 断网 + 密钥隐身 + 按需提权）
 pi/extensions/shared/	~/.pi/agent/extensions/shared/	user	Pi Agent 沙箱与敏感路径共享核心模块（codex-sandbox 与 tmux-shell 共用）	mirror
 pi/extensions/codex-guardian/	~/.pi/agent/extensions/codex-guardian/	user	Pi Agent Codex Guardian 自动审批扩展（execpolicy 前缀规则、可信/不可信隔离审查、沙箱提权与 pi-permission-system 统一裁决）	mirror
+pi/codex-guardian.managed	~/.pi/agent/extensions/.codex-guardian-managed	user	Pi Agent Guardian 托管策略标记，基线文件丢失时继续阻断越界审查
 pi/codex-guardian.policy.json	~/.pi/agent/codex-guardian.policy.json	user	Pi Agent Codex Guardian 托管安全基线策略（execpolicy 规则与指令，随 install.sh 自动更新）
 pi/codex-guardian.json	~/.pi/agent/codex-guardian.json	user	Pi Agent Codex Guardian 用户运行态偏好覆盖（/guardian 运行时会改写）	state
 pi/extensions/turn-metrics.ts	~/.pi/agent/extensions/turn-metrics.ts	user	Pi Agent 当轮工作时长、实时 tok/s、思考档位与上条提示词底栏片段发布扩展（对接 powerline customItems）
@@ -96,6 +101,7 @@ rpiv-todo/config.json	~/.config/rpiv-todo/config.json	user	Pi rpiv-todo 配置�
 pi-telegram/AGENTS.md	~/.pi/telegram/AGENTS.md	user	Pi Telegram 独立远程入口工作纪律
 pi-telegram/settings.json	~/.pi/telegram/settings.json	user	Pi Telegram 独立远程入口配置种子（与全局 Pi 隔离）	state
 pi-telegram/extensions/pi-permission-system/config.json	~/.pi/telegram/extensions/pi-permission-system/config.json	user	Pi Telegram 远程入口保守权限策略与敏感路径黑名单
+pi/codex-guardian.managed	~/.pi/telegram/extensions/.codex-guardian-managed	user	Pi Telegram Guardian 托管策略标记
 pi-telegram/codex-guardian.policy.json	~/.pi/telegram/codex-guardian.policy.json	user	Pi Telegram 远程入口 Codex Guardian 托管保守基线策略（随 install.sh 自动更新）
 pi-telegram/codex-guardian.json	~/.pi/telegram/codex-guardian.json	user	Pi Telegram 远程入口 Codex Guardian 用户运行态偏好覆盖（/guardian 运行时会改写）	state
 shared/skills/dotfiles-sync/	~/.pi/agent/skills/dotfiles-sync/	user	Pi Agent dotfiles 同步与校验规范技能	mirror
@@ -135,4 +141,7 @@ system-files/etc/systemd/system/kvm-nat-bypass-routes.service	/etc/systemd/syste
 system-files/etc/udev/rules.d/50-nuphy.rules	/etc/udev/rules.d/50-nuphy.rules	root	NuPhy 键盘 hidraw 权限
 system-files/etc/udev/rules.d/50-vgn-mouse.rules	/etc/udev/rules.d/50-vgn-mouse.rules	root	VGN 鼠标 hidraw 权限
 system-files/etc/udev/hwdb.d/61-battery-local.hwdb	/etc/udev/hwdb.d/61-battery-local.hwdb	root	upower 充电阈值 45/80（BAT0）
+system-files/usr/local/sbin/thinkpad-charge-release.sh	/usr/local/sbin/thinkpad-charge-release.sh	root	UPower 关闭 ThinkPad 阈值后规整 0/100 为 95/100，恢复充电
+system-files/etc/systemd/system/thinkpad-charge-release.service	/etc/systemd/system/thinkpad-charge-release.service	root	执行 ThinkPad 充电阈值规整脚本
+system-files/etc/systemd/system/thinkpad-charge-release.path	/etc/systemd/system/thinkpad-charge-release.path	root	监视 UPower 充电阈值状态文件变化
 system-files/usr/local/sbin/kvm-nat-bypass-routes.sh	/usr/local/sbin/kvm-nat-bypass-routes.sh	root	上面那个 service 的脚本
