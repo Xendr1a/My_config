@@ -51,8 +51,8 @@ Hyprland（`Super` 即 `Mod`，定义在 [`hypr/binds.lua`](hypr/binds.lua)）�
 | 键 | 作用 |
 |---|---|
 | `Mod+Q` | 关闭当前窗口 |
-| `Mod+H/J/K/L` 或 `Mod+方向键` | 切换焦点：左/下/上/右（`scrolling` 平铺左右按列聚焦；浮窗方向未命中时优先循环同态浮窗，单浮窗再切平铺） |
-| `Mod+Shift+V` | 在平铺与浮窗之间切换焦点（同工作区） |
+| `Mod+H/J/K/L` 或 `Mod+方向键` | 切换焦点：左/下/上/右（`scrolling` 平铺左右按列聚焦；从全屏切到浮窗，或从浮窗在方向未命中时切回全屏；常规浮窗方向未命中时先循环浮窗，再切平铺） |
+| `Mod+Shift+V` | 在同一工作区内切换焦点。有全屏窗口时优先在全屏与浮窗之间切换，平时在平铺与浮窗之间切换 |
 | `Mod+Ctrl+H/J/K/L` 或 `Mod+Ctrl+方向键` | 移动窗口（`scrolling` 平铺左右换列；浮窗贴工作区边缘） |
 | `Mod+Shift+H/J/K/L` 或 `Mod+Shift+方向键` | 切换焦点到左/下/上/右显示器 |
 | `Mod+Shift+Ctrl+H/J/K/L` 或 `Mod+Shift+Ctrl+方向键` | 将当前窗口移至左/下/上/右显示器 |
@@ -60,6 +60,8 @@ Hyprland（`Super` 即 `Mod`，定义在 [`hypr/binds.lua`](hypr/binds.lua)）�
 | `Mod+U` / `Mod+I` 或 `Mod+Page_Up` / `Mod+Page_Down` | 切换到上/下一个工作区（加 `Ctrl` 将窗口静默移至上/下一个工作区，`follow = false`） |
 | `Mod+Alt+U` / `Mod+Alt+I` | 将当前焦点窗口移至上/下一个工作区并跟随焦点（`movetoworkspace`，`follow = true`） |
 | ``Mod+` `` / ``Mod+Shift+` `` | 显示/隐藏全局便签（`special:scratch`）/ 将窗口静默移入便签（`follow = false`，不弹出） |
+
+切换窗口焦点时保留鼠标位置。滚动仍跟随指针，点击会聚焦指针下的窗口。
 
 **布局、尺寸、浮动与分组**
 
@@ -70,6 +72,7 @@ Hyprland（`Super` 即 `Mod`，定义在 [`hypr/binds.lua`](hypr/binds.lua)）�
 | `Mod+[` / `Mod+]` | 智能并入或弹出左/右相邻列（`scrolling` 布局） |
 | `Mod+R` / `Mod+Shift+R` | 切换下/上一个列宽预设（`scrolling`）；`Mod+R` 在 `dwindle` 切分割、`master` 交换主窗 |
 | `Mod+F` / `Mod+Shift+F` / `Mod+Ctrl+F` | 最大化 / 全屏 / 扩展列宽至可用空间（`scrolling`）。允许应用激活窗口，忽略应用发起的最大化请求（含标题栏按钮），保留 F11 和视频全屏。 |
+| `Alt+Shift+F` | 在 `scrolling` 布局中让主窗口平铺并扩展列宽，同时启用应用的全屏视图，便于与同工作区的浮窗并用。再次按下可退出全屏视图并保留展开的列。 |
 | `Mod+C` / `Mod+Ctrl+C` | 居中当前浮窗或 `scrolling` 活动列 / 适配可见列（`scrolling`） |
 | `Mod+-` / `Mod+=`（加 `Shift` 调高度） | 增量缩小/放大宽度（浮窗及其他布局 ±40px，`scrolling` 平铺 ±10% 列宽）或高度（±40px），支持长按连发 |
 | `Mod+X` / `Mod+Shift+X` | 切换浮动 / 热切换新窗口默认浮动（居中）或平铺（含通知） |
