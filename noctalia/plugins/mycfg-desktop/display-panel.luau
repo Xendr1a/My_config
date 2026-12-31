@@ -4,6 +4,8 @@
 -- independent watcher rollback, so closing/crashing the panel cannot leave
 -- the screens in a bad layout.
 
+local tr = noctalia.tr
+local strings = require("./i18n.luau")
 local HELPER = noctalia.expandPath("~/.local/bin/mycfg-display")
 local GUI_HELPER = noctalia.expandPath("~/.local/bin/mycfg-display-gui")
 local PANEL_ID = "xendr1a/mycfg-desktop:displays"
@@ -12,14 +14,14 @@ local PREVIEW_SECONDS = 20
 local STATE_KEY = "mycfg_displays_summary"
 
 local ROTATIONS = {
-    { value = 0, label = "Normal" },
-    { value = 1, label = "90°" },
-    { value = 2, label = "180°" },
-    { value = 3, label = "270°" },
-    { value = 4, label = "Flipped" },
-    { value = 5, label = "Flipped 90°" },
-    { value = 6, label = "Flipped 180°" },
-    { value = 7, label = "Flipped 270°" },
+    { value = 0, key = "rotation.normal" },
+    { value = 1, key = "rotation.r90" },
+    { value = 2, key = "rotation.r180" },
+    { value = 3, key = "rotation.r270" },
+    { value = 4, key = "rotation.flipped" },
+    { value = 5, key = "rotation.flipped90" },
+    { value = 6, key = "rotation.flipped180" },
+    { value = 7, key = "rotation.flipped270" },
 }
 
 local data = nil
@@ -222,7 +224,7 @@ local function command(argv, callback)
     end
     local started = noctalia.runAsync(full, function(result)
         if result.timedOut then
-            callback(nil, "Display command timed out")
+            callback(nil, tr("message.timeout"))
             return
         end
         local parsed = noctalia.json.decode(result.stdout or "")
@@ -232,12 +234,12 @@ local function command(argv, callback)
         end
         local errorText = type(parsed) == "table" and parsed.error or result.stderr
         if type(errorText) ~= "string" or errorText == "" then
-            errorText = "mycfg-display " .. tostring(argv[1]) .. " failed"
+            errorText = tr("message.command_failed", { action = tostring(argv[1]) })
         end
         callback(nil, errorText)
     end, 15000)
     if not started then
-        callback(nil, "Cannot start mycfg-display")
+        callback(nil, tr("message.cannot_start"))
     end
 end
 
@@ -245,19 +247,8 @@ local function publishSummary()
     if type(data) ~= "table" then
         return
     end
-    local enabled = 0
-    for _, output in ipairs(outputs()) do
-        if not output.disabled then
-            enabled = enabled + 1
-        end
-    end
-    local summary = {
-        active = data.active,
-        active_label = data.active_label or data.active or "Custom",
-        monitors = enabled > 0 and enabled or #outputs(),
-        connected = #outputs(),
-        pending = pending ~= nil and pending.confirmed ~= true and pending.rolled_back ~= true,
-    }
+    local summary = strings.summary(data) or {}
+    summary.pending = pending ~= nil and pending.confirmed ~= true and pending.rolled_back ~= true
     local encoded = noctalia.json.encode(summary)
     if encoded ~= summaryEncoded then
         summaryEncoded = encoded
@@ -365,7 +356,7 @@ local function applyLayoutPreview()
             render()
             return
         end
-        setMessage("Preview applied. Keep it or it reverts automatically.", false)
+        setMessage(tr("message.preview_applied"), false)
         refresh(true, true)
     end)
 end
@@ -384,7 +375,7 @@ local function applyProfilePreview(name, label)
             render()
             return
         end
-        setMessage("Preview applied: " .. (label or name) .. ". Keep it or it reverts automatically.", false)
+        setMessage(tr("message.preview_profile", { label = label or name }), false)
         refresh(true, true)
     end)
 end
@@ -404,7 +395,7 @@ local function confirmPreview()
             render()
             return
         end
-        setMessage("Layout kept and saved.", false)
+        setMessage(tr("message.confirmed"), false)
         refresh(true, true)
     end)
 end
@@ -424,7 +415,7 @@ local function cancelPreview()
             render()
             return
         end
-        setMessage("Layout reverted.", false)
+        setMessage(tr("message.reverted"), false)
         refresh(true, true)
     end)
 end
@@ -444,7 +435,7 @@ local function deleteProfile(name)
             render()
             return
         end
-        setMessage("Deleted profile " .. name .. ".", false)
+        setMessage(tr("message.deleted", { name = name }), false)
         refresh(true, true)
     end)
 end
@@ -456,18 +447,18 @@ local function submitSaveProfile()
     local name = noctalia.string.trim(saveName or "")
     local label = noctalia.string.trim(saveLabel or "")
     if name == "" then
-        setMessage("Enter a profile name first.", true)
+        setMessage(tr("message.name_required"), true)
         render()
         return
     end
     if name:match("^[%w%._%-]+$") == nil or #name > 40 then
-        setMessage("Profile names allow letters, digits, dots, underscores and hyphens (1–40).", true)
+        setMessage(tr("message.name_invalid"), true)
         render()
         return
     end
     for _, profile in ipairs((type(data) == "table" and data.profiles) or {}) do
         if profile.name == name and profile.builtin then
-            setMessage("Built-in profile names are reserved; choose another name.", true)
+            setMessage(tr("message.builtin_reserved"), true)
             render()
             return
         end
@@ -489,7 +480,7 @@ local function submitSaveProfile()
         end
         saveName, saveLabel = "", ""
         saveEpoch += 1
-        setMessage("Saved profile " .. name .. ".", false)
+        setMessage(tr("message.saved", { name = name }), false)
         refresh(true, true)
     end)
 end
@@ -504,9 +495,9 @@ local function openFullManager(targetPage)
         if result.exitCode ~= 0 and not result.timedOut then
             local text = noctalia.string.trim(result.stderr or "")
             if text == "" then
-                text = "Could not open the advanced display manager"
+                text = tr("gui.error")
             end
-            noctalia.notifyError("Displays", text)
+            noctalia.notifyError(tr("panel.title"), text)
         end
     end, 8000)
 end
@@ -544,13 +535,13 @@ local function placeRelative(port, direction)
         return
     end
     if not spec.enabled then
-        setMessage(output.name .. " is disabled; enable it first.", true)
+        setMessage(tr("message.enable_first", { name = output.name }), true)
         render()
         return
     end
     local reference = referencePortFor(port)
     if reference == nil then
-        setMessage("Enable another display first to arrange relative positions.", true)
+        setMessage(tr("message.need_second"), true)
         render()
         return
     end
@@ -695,7 +686,7 @@ local function buildMap(specs, width, height, interactive)
             radius = 10,
         }, {
             ui.label({
-                text = interactive and "No enabled display in draft" or "Empty",
+                text = interactive and tr("layout.empty") or tr("layout.empty_thumb"),
                 fontSize = interactive and 11 or 8,
                 color = "on_surface_variant",
             }),
@@ -815,7 +806,7 @@ local function buildMap(specs, width, height, interactive)
                     align = "center",
                     justify = "center",
                     paddingH = 3,
-                    tooltip = "Select " .. item.name,
+                    tooltip = tr("layout.select", { name = item.name }),
                     onClick = function()
                         if selectedPort ~= item.name then
                             selectedPort = item.name
@@ -915,18 +906,18 @@ local function sectionBox(children, gapValue, paddingValue)
 end
 
 local function headerBar()
-    local activeLabel = type(data) == "table" and (data.active_label or data.active) or "Displays"
-    local statusText = "Reading displays…"
+    local activeLabel = type(data) == "table" and strings.active_profile(data) or tr("profile.custom")
+    local statusText = tr("status.loading")
     if type(data) == "table" then
         local enabled = enabledCount()
         local connected = #outputs()
         local version = type(data.hyprland) == "string" and data.hyprland ~= "" and (" · Hyprland " .. data.hyprland) or ""
-        statusText = string.format("%d connected · %d on%s", connected, enabled, version)
+        statusText = tr("panel.status_connected", { connected = tostring(connected), enabled = tostring(enabled) }) .. version
     end
     return ui.row({ gap = 8, align = "center" }, {
         ui.glyph({ name = "device-desktop", size = 20, color = "primary" }),
         ui.column({ gap = 0, flexGrow = 1 }, {
-            ui.label({ text = "Displays", fontSize = 18, fontWeight = "bold", color = "on_surface" }),
+            ui.label({ text = tr("panel.title"), fontSize = 18, fontWeight = "bold", color = "on_surface" }),
             ui.label({ text = statusText, fontSize = 10, color = "on_surface_variant", maxLines = 1 }),
         }),
         ui.row({
@@ -942,7 +933,7 @@ local function headerBar()
             glyph = "refresh",
             variant = "ghost",
             controlSize = "sm",
-            tooltip = "Refresh live display state",
+            tooltip = tr("action.refresh_tip"),
             enabled = not busy,
             onClick = function()
                 refresh(false, false)
@@ -952,7 +943,7 @@ local function headerBar()
             glyph = "x",
             variant = "ghost",
             controlSize = "sm",
-            tooltip = "Close",
+            tooltip = tr("action.close_tip"),
             onClick = function()
                 panel.close()
             end,
@@ -984,8 +975,8 @@ local function tabs()
         radius = 10,
         padding = 3,
     }, {
-        tabButton("displays", "Displays", "layout-grid"),
-        tabButton("profiles", "Profiles", "stack-2"),
+        tabButton("displays", tr("tab.displays"), "layout-grid"),
+        tabButton("profiles", tr("tab.profiles"), "stack-2"),
     })
 end
 
@@ -993,7 +984,7 @@ local function messageLine()
     if busy and data ~= nil then
         return ui.row({ gap = 6, align = "center" }, {
             ui.glyph({ name = "refresh", size = 12, color = "on_surface_variant" }),
-            ui.label({ text = "Updating…", fontSize = 10, color = "on_surface_variant" }),
+            ui.label({ text = tr("status.updating"), fontSize = 10, color = "on_surface_variant" }),
         })
     end
     if message == nil then
@@ -1032,7 +1023,7 @@ local function pendingBanner()
         ui.row({ gap = 8, align = "center" }, {
             ui.glyph({ name = "clock", size = 15, color = "primary" }),
             ui.label({
-                text = string.format("Keep this layout? Reverting in %ds", remaining),
+                text = tr("pending.title", { seconds = tostring(remaining) }),
                 fontSize = 12,
                 fontWeight = "bold",
                 color = "on_surface",
@@ -1040,14 +1031,14 @@ local function pendingBanner()
                 maxLines = 1,
             }),
             ui.button({
-                text = "Revert",
+                text = tr("action.revert"),
                 variant = "outline",
                 controlSize = "sm",
                 enabled = not busy,
                 onClick = function() cancelPreview() end,
             }),
             ui.button({
-                text = "Keep layout",
+                text = tr("action.keep"),
                 variant = "primary",
                 controlSize = "sm",
                 enabled = not busy,
@@ -1062,7 +1053,7 @@ local function pendingBanner()
             height = 3,
         }),
         ui.label({
-            text = "Preview is live now. Keep it to save the layout; otherwise the previous layout returns automatically, even if this panel closes.",
+            text = tr("pending.note"),
             fontSize = 9,
             color = "on_surface_variant",
             maxLines = 2,
@@ -1113,7 +1104,7 @@ local function layoutSection()
     for _, output in ipairs(outputs()) do
         local spec = draft[output.name]
         if spec and spec.enabled and spec.mirror ~= nil then
-            table.insert(mirrorRows, output.name .. " mirrors " .. spec.mirror)
+            table.insert(mirrorRows, tr("layout.mirror_item", { name = output.name, target = spec.mirror }))
         end
     end
 
@@ -1124,12 +1115,12 @@ local function layoutSection()
             local isSelected = output.name == selectedPort
             local statusText
             if not spec.enabled then
-                statusText = "Off"
+                statusText = tr("monitor.off")
             else
                 local width, height = modeDims(output, spec)
                 statusText = string.format("%d×%d · %s", width, height, formatScale(spec.scale or output.scale or 1))
                 if spec.mirror ~= nil then
-                    statusText = statusText .. " · mirror"
+                    statusText = statusText .. tr("monitor.mirror_suffix")
                 end
             end
             local rowChildren = {
@@ -1143,7 +1134,7 @@ local function layoutSection()
                     height = 22,
                     align = "center",
                     justify = "center",
-                    tooltip = "Drag onto an arrow to place relative to the other display",
+                    tooltip = tr("layout.drag_tip"),
                 }, {
                     ui.glyph({ name = "grip-vertical", size = 13, color = "on_surface_variant" }),
                 }),
@@ -1189,27 +1180,27 @@ local function layoutSection()
         and referencePortFor(selectedPort) ~= nil and not busy and pending == nil
     local directionRow = ui.row({ gap = 5, align = "center" }, {
         ui.label({
-            text = selectedPort and ("Move " .. selectedPort) or "Select a display",
+            text = selectedPort and tr("layout.move", { name = selectedPort }) or tr("layout.select_display"),
             fontSize = 10,
             color = "on_surface_variant",
             flexGrow = 1,
         }),
-        ui.button({ glyph = "chevron-up", controlSize = "sm", enabled = canArrange, tooltip = "Place above the other display", onClick = function() placeRelative(selectedPort, "above") end }),
-        ui.button({ glyph = "chevron-left", controlSize = "sm", enabled = canArrange, tooltip = "Place left of the other display", onClick = function() placeRelative(selectedPort, "left") end }),
-        ui.button({ glyph = "chevron-right", controlSize = "sm", enabled = canArrange, tooltip = "Place right of the other display", onClick = function() placeRelative(selectedPort, "right") end }),
-        ui.button({ glyph = "chevron-down", controlSize = "sm", enabled = canArrange, tooltip = "Place below the other display", onClick = function() placeRelative(selectedPort, "below") end }),
+        ui.button({ glyph = "chevron-up", controlSize = "sm", enabled = canArrange, tooltip = tr("layout.tip_above"), onClick = function() placeRelative(selectedPort, "above") end }),
+        ui.button({ glyph = "chevron-left", controlSize = "sm", enabled = canArrange, tooltip = tr("layout.tip_left"), onClick = function() placeRelative(selectedPort, "left") end }),
+        ui.button({ glyph = "chevron-right", controlSize = "sm", enabled = canArrange, tooltip = tr("layout.tip_right"), onClick = function() placeRelative(selectedPort, "right") end }),
+        ui.button({ glyph = "chevron-down", controlSize = "sm", enabled = canArrange, tooltip = tr("layout.tip_below"), onClick = function() placeRelative(selectedPort, "below") end }),
     })
 
     local children = {
         ui.row({ gap = 8, align = "center" }, {
-            heading("Layout", "Drag a display grip onto an arrow, or click a display and use the arrows."),
+            heading(tr("layout.title"), tr("layout.hint")),
             ui.button({
-                text = "Reset",
+                text = tr("action.reset"),
                 variant = "ghost",
                 controlSize = "sm",
                 glyph = "refresh",
                 enabled = dirty and not busy and pending == nil,
-                tooltip = "Discard draft changes and reload the live layout",
+                tooltip = tr("action.reset_tip"),
                 onClick = function()
                     syncDraftFromLive()
                     dirty = false
@@ -1218,12 +1209,12 @@ local function layoutSection()
                 end,
             }),
             ui.button({
-                text = "Preview layout",
+                text = tr("action.preview_layout"),
                 variant = "primary",
                 controlSize = "sm",
                 glyph = "check",
                 enabled = dirty and not busy and pending == nil,
-                tooltip = pending and "Confirm or revert the current preview first" or "Apply this draft for 20 seconds with automatic rollback",
+                tooltip = pending and tr("action.preview_blocked_tip") or tr("action.preview_tip"),
                 onClick = function() applyLayoutPreview() end,
             }),
         }),
@@ -1233,7 +1224,7 @@ local function layoutSection()
     }
     if #mirrorRows > 0 then
         table.insert(children, ui.label({
-            text = "Mirror: " .. table.concat(mirrorRows, " · "),
+            text = tr("layout.mirror_line", { rows = table.concat(mirrorRows, " · ") }),
             fontSize = 10,
             color = "on_surface_variant",
             maxLines = 2,
@@ -1271,7 +1262,7 @@ local function selectedMonitorEditor()
         end
     end
 
-    local mirrorLabels = { "Not mirrored" }
+    local mirrorLabels = { tr("monitor.not_mirrored") }
     local mirrorTargets = {}
     for _, other in ipairs(outputs()) do
         if other.name ~= port then
@@ -1292,13 +1283,13 @@ local function selectedMonitorEditor()
     local transform = tonumber(spec.transform) or 0
     local rotationLabels = {}
     for index, item in ipairs(ROTATIONS) do
-        rotationLabels[index] = item.label
+        rotationLabels[index] = tr(item.key)
     end
 
     local enableRow = ui.row({ gap = 8, align = "center" }, {
         heading(output.name, output.label or output.description or ""),
-        badge(output.is_internal and "Built-in" or "External", output.is_internal and "tertiary" or "on_surface_variant"),
-        ui.label({ text = "Enabled", fontSize = 10, color = "on_surface_variant" }),
+        badge(output.is_internal and tr("monitor.builtin") or tr("monitor.external"), output.is_internal and "tertiary" or "on_surface_variant"),
+        ui.label({ text = tr("monitor.enabled"), fontSize = 10, color = "on_surface_variant" }),
         ui.toggle({
             key = "toggle-enabled-" .. port,
             checked = spec.enabled == true,
@@ -1306,7 +1297,7 @@ local function selectedMonitorEditor()
             onChange = function(value)
                 local nextValue = value == "true"
                 if not nextValue and spec.enabled and enabledCount() <= 1 then
-                    setMessage("Keep at least one display enabled.", true)
+                    setMessage(tr("message.keep_one"), true)
                     render()
                     return
                 end
@@ -1393,7 +1384,7 @@ local function selectedMonitorEditor()
 
     local scaleSlider = ui.column({ gap = 4, align = "stretch", flexGrow = 1 }, {
         ui.row({ gap = 6, align = "center", justify = "space_between" }, {
-            ui.label({ text = "Scale", fontSize = 10, color = "on_surface_variant" }),
+            ui.label({ text = tr("field.scale"), fontSize = 10, color = "on_surface_variant" }),
             ui.label({ text = formatScale(spec.scale or 1), fontSize = 10, fontWeight = "bold", color = "on_surface" }),
         }),
         ui.slider({
@@ -1421,7 +1412,7 @@ local function selectedMonitorEditor()
     })
 
     local vrrToggle = ui.row({ gap = 8, align = "center", justify = "space_between" }, {
-        ui.label({ text = "Variable refresh (VRR)", fontSize = 10, color = "on_surface_variant" }),
+        ui.label({ text = tr("field.vrr"), fontSize = 10, color = "on_surface_variant" }),
         ui.toggle({
             key = "vrr-" .. port,
             checked = spec.vrr == true,
@@ -1460,16 +1451,16 @@ local function selectedMonitorEditor()
     local xValue = tonumber(spec.x) or 0
     local yValue = tonumber(spec.y) or 0
     local positionRow = ui.row({ gap = 5, align = "center" }, {
-        ui.label({ text = "Position", fontSize = 10, color = "on_surface_variant" }),
+        ui.label({ text = tr("field.position"), fontSize = 10, color = "on_surface_variant" }),
         ui.spacer({ flexGrow = 1 }),
-        ui.button({ glyph = "minus", controlSize = "sm", enabled = not busy and pending == nil, tooltip = "Move left 16 px", onClick = function() nudge(port, -16, 0) end }),
+        ui.button({ glyph = "minus", controlSize = "sm", enabled = not busy and pending == nil, tooltip = tr("pos.left"), onClick = function() nudge(port, -16, 0) end }),
         ui.label({ text = "X " .. tostring(xValue), fontSize = 10, fontWeight = "bold", color = "on_surface" }),
-        ui.button({ glyph = "plus", controlSize = "sm", enabled = not busy and pending == nil, tooltip = "Move right 16 px", onClick = function() nudge(port, 16, 0) end }),
+        ui.button({ glyph = "plus", controlSize = "sm", enabled = not busy and pending == nil, tooltip = tr("pos.right"), onClick = function() nudge(port, 16, 0) end }),
         ui.spacer({ width = 6 }),
-        ui.button({ glyph = "minus", controlSize = "sm", enabled = not busy and pending == nil, tooltip = "Move up 16 px", onClick = function() nudge(port, 0, -16) end }),
+        ui.button({ glyph = "minus", controlSize = "sm", enabled = not busy and pending == nil, tooltip = tr("pos.up"), onClick = function() nudge(port, 0, -16) end }),
         ui.label({ text = "Y " .. tostring(yValue), fontSize = 10, fontWeight = "bold", color = "on_surface" }),
-        ui.button({ glyph = "plus", controlSize = "sm", enabled = not busy and pending == nil, tooltip = "Move down 16 px", onClick = function() nudge(port, 0, 16) end }),
-        ui.button({ text = "0,0", controlSize = "sm", variant = "ghost", enabled = not busy and pending == nil, tooltip = "Move to 0,0", onClick = function() centerPort(port) end }),
+        ui.button({ glyph = "plus", controlSize = "sm", enabled = not busy and pending == nil, tooltip = tr("pos.down"), onClick = function() nudge(port, 0, 16) end }),
+        ui.button({ text = "0,0", controlSize = "sm", variant = "ghost", enabled = not busy and pending == nil, tooltip = tr("pos.center"), onClick = function() centerPort(port) end }),
     })
 
     return sectionBox({
@@ -1478,13 +1469,13 @@ local function selectedMonitorEditor()
             enableRow,
         }),
         ui.row({ gap = 10, align = "start" }, {
-            field("Resolution", resolutionSelect),
-            field("Refresh", refreshSelect),
+            field(tr("field.resolution"), resolutionSelect),
+            field(tr("field.refresh"), refreshSelect),
         }),
         ui.row({ gap = 10, align = "start" }, {
-            field("Rotation", rotationSelect),
+            field(tr("field.rotation"), rotationSelect),
             ui.column({ gap = 4, flexGrow = 1, align = "stretch" }, {
-                ui.label({ text = "Mirror to", fontSize = 10, color = "on_surface_variant" }),
+                ui.label({ text = tr("monitor.mirror_to"), fontSize = 10, color = "on_surface_variant" }),
                 mirrorSelect,
             }),
         }),
@@ -1511,16 +1502,16 @@ local function profileCard(profile)
     local available = profile.available ~= false
     local actions = {}
     if deleteConfirm == profile.name then
-        table.insert(actions, ui.label({ text = "Delete this profile?", fontSize = 10, color = "error", maxLines = 2 }))
+        table.insert(actions, ui.label({ text = tr("profiles.delete_confirm"), fontSize = 10, color = "error", maxLines = 2 }))
         table.insert(actions, ui.button({
-            text = "Delete",
+            text = tr("action.delete"),
             variant = "destructive",
             controlSize = "sm",
             enabled = not busy and pending == nil,
             onClick = function() deleteProfile(profile.name) end,
         }))
         table.insert(actions, ui.button({
-            text = "Cancel",
+            text = tr("action.cancel"),
             variant = "ghost",
             controlSize = "sm",
             onClick = function()
@@ -1529,14 +1520,15 @@ local function profileCard(profile)
             end,
         }))
     else
+        local displayLabel = strings.profile_label(profile.name, profile.label)
         table.insert(actions, ui.button({
-            text = "Apply",
+            text = tr("action.apply"),
             variant = active and "secondary" or "outline",
             controlSize = "sm",
             enabled = available and not busy and pending == nil,
-            tooltip = available and ("Preview and apply " .. (profile.label or profile.name) .. " for 20 seconds")
-                or (profile.reason or "Not available for the connected displays"),
-            onClick = function() applyProfilePreview(profile.name, profile.label) end,
+            tooltip = available and tr("profiles.apply_tip", { label = displayLabel })
+                or (profile.reason or tr("profiles.unavailable_tip")),
+            onClick = function() applyProfilePreview(profile.name, displayLabel) end,
         }))
         if not profile.builtin then
             table.insert(actions, ui.button({
@@ -1544,7 +1536,7 @@ local function profileCard(profile)
                 variant = "ghost",
                 controlSize = "sm",
                 enabled = not busy and pending == nil,
-                tooltip = "Delete profile",
+                tooltip = tr("action.delete_profile"),
                 onClick = function()
                     deleteConfirm = profile.name
                     render()
@@ -1555,13 +1547,13 @@ local function profileCard(profile)
 
     local chips = {}
     if active then
-        table.insert(chips, badge("Active", "primary"))
+        table.insert(chips, badge(tr("profiles.active_badge"), "primary"))
     end
     if not available then
-        table.insert(chips, badge("Unavailable", "error"))
+        table.insert(chips, badge(tr("profiles.unavailable_badge"), "error"))
     end
     if profile.builtin then
-        table.insert(chips, badge("Built-in", "on_surface_variant"))
+        table.insert(chips, badge(tr("profiles.builtin_badge"), "on_surface_variant"))
     end
 
     return ui.column({
@@ -1579,7 +1571,7 @@ local function profileCard(profile)
             ui.column({ gap = 2, flexGrow = 1 }, {
                 ui.row({ gap = 5, align = "center" }, {
                     ui.label({
-                        text = profile.label or profile.name,
+                        text = strings.profile_label(profile.name, profile.label),
                         fontSize = 12,
                         fontWeight = "bold",
                         color = "on_surface",
@@ -1588,13 +1580,16 @@ local function profileCard(profile)
                     table.unpack(chips),
                 }),
                 ui.label({
-                    text = profile.description or "",
+                    text = strings.profile_desc(profile),
                     fontSize = 10,
                     color = "on_surface_variant",
                     maxLines = 2,
                 }),
                 ui.label({
-                    text = string.format("%d outputs · %s", tonumber(profile.output_count) or 0, tostring(profile.kind or "fixed")),
+                    text = tr("profiles.meta", {
+                        count = tostring(tonumber(profile.output_count) or 0),
+                        kind = strings.kind_label(profile.kind or "fixed"),
+                    }),
                     fontSize = 9,
                     color = "on_surface_variant",
                     maxLines = 1,
@@ -1607,11 +1602,11 @@ end
 
 local function profilePage()
     local children = {}
-    local currentLabel = type(data) == "table" and (data.active_label or data.active) or nil
+    local currentLabel = type(data) == "table" and strings.active_profile(data) or nil
     children[1] = ui.row({ gap = 8, align = "center" }, {
-        heading("Profiles", currentLabel and ("Active: " .. currentLabel) or "Layout profiles"),
+        heading(tr("profiles.title"), currentLabel and tr("profiles.active", { label = currentLabel }) or tr("profiles.title")),
         ui.button({
-            text = "Full manager",
+            text = tr("action.full_manager"),
             glyph = "adjustments-horizontal",
             variant = "ghost",
             controlSize = "sm",
@@ -1623,9 +1618,9 @@ local function profilePage()
     end
 
     children[#children + 1] = sectionBox({
-        ui.label({ text = "Save current layout", fontSize = 12, fontWeight = "bold", color = "on_surface" }),
+        ui.label({ text = tr("profiles.save_title"), fontSize = 12, fontWeight = "bold", color = "on_surface" }),
         ui.label({
-            text = "Captures the live monitor arrangement as a reusable fixed profile and makes it active.",
+            text = tr("profiles.save_desc"),
             fontSize = 10,
             color = "on_surface_variant",
             maxLines = 2,
@@ -1633,7 +1628,7 @@ local function profilePage()
         ui.row({ gap = 6, align = "center" }, {
             ui.input({
                 key = "save-name-" .. tostring(saveEpoch),
-                placeholder = "profile-name",
+                placeholder = tr("profiles.name_placeholder"),
                 controlSize = "sm",
                 flexGrow = 1,
                 onChange = function(value)
@@ -1642,7 +1637,7 @@ local function profilePage()
             }),
             ui.input({
                 key = "save-label-" .. tostring(saveEpoch),
-                placeholder = "Label (optional)",
+                placeholder = tr("profiles.label_placeholder"),
                 controlSize = "sm",
                 flexGrow = 1,
                 onChange = function(value)
@@ -1650,7 +1645,7 @@ local function profilePage()
                 end,
             }),
             ui.button({
-                text = "Save",
+                text = tr("action.save"),
                 variant = "primary",
                 controlSize = "sm",
                 enabled = not busy and pending == nil,
@@ -1664,7 +1659,7 @@ end
 local function footer()
     local daemon = type(data) == "table" and data.daemon or nil
     local daemonRunning = type(daemon) == "table" and daemon.running == true
-    local daemonText = daemonRunning and "Hotplug daemon running" or "Hotplug daemon stopped"
+    local daemonText = daemonRunning and tr("daemon.running") or tr("daemon.stopped")
     return ui.row({
         gap = 8,
         align = "center",
@@ -1682,21 +1677,21 @@ local function footer()
         }),
         ui.label({ text = daemonText, fontSize = 10, color = "on_surface_variant", flexGrow = 1, maxLines = 1 }),
         ui.button({
-            text = "Preview",
+            text = tr("action.preview"),
             glyph = "check",
             variant = dirty and "primary" or "ghost",
             controlSize = "sm",
             visible = page == "displays",
             enabled = dirty and not busy and pending == nil,
-            tooltip = "Preview draft layout for 20 seconds",
+            tooltip = tr("layout.preview_tip"),
             onClick = function() applyLayoutPreview() end,
         }),
         ui.button({
-            text = "Advanced GUI",
+            text = tr("action.advanced_gui"),
             glyph = "adjustments-horizontal",
             variant = "ghost",
             controlSize = "sm",
-            tooltip = "Open the full GTK manager for complex profiles, export/import and diagnostics",
+            tooltip = tr("action.full_manager"),
             onClick = function() openFullManager(page == "profiles" and "profiles" or nil) end,
         }),
     })
@@ -1727,7 +1722,7 @@ render = function()
             }, {
                 ui.glyph({ name = loading and "refresh" or "alert-triangle", size = 20, color = loading and "on_surface_variant" or "error" }),
                 ui.label({
-                    text = message or (loading and "Reading displays…" or "No display state"),
+                    text = message or (loading and tr("status.loading") or tr("status.no_state")),
                     fontSize = 11,
                     color = messageError and "error" or "on_surface_variant",
                     maxLines = 3,
@@ -1752,7 +1747,7 @@ function update()
     if pendingRemaining <= 0 then
         pending = nil
         panel.setWantsSecondTicks(false)
-        setMessage("Preview timed out. The previous layout was restored.", false)
+        setMessage(tr("message.preview_timed_out"), false)
         refresh(true, true)
         return
     end
@@ -1797,7 +1792,7 @@ function onIpc(event, payload)
             local label = payload
             for _, profile in ipairs((type(data) == "table" and data.profiles) or {}) do
                 if profile.name == payload then
-                    label = profile.label or payload
+                    label = strings.profile_label(profile.name, profile.label)
                     break
                 end
             end

@@ -1,5 +1,6 @@
 local logo = "/usr/share/pixmaps/archlinux-logo.png"
-local tooltip = "Desktop · Display profile: "
+local tr = noctalia.tr
+local tooltip = tr("bar.tooltip_default") .. " · "
 barWidget.setImage(logo, false, 16, 16)
 barWidget.setText("")
 barWidget.setTooltip(tooltip .. "unknown")

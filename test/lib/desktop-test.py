@@ -444,14 +444,29 @@ def main(tmp):
     assert not (destination / "caffeine.luau").exists()
     plugin = tomllib.loads((destination / "plugin.toml").read_text())
     assert [item["id"] for item in plugin["widget"]] == ["launcher", "displays-bar"]
-    assert [item["id"] for item in plugin["shortcut"]] == ["open"]
+    assert [item["id"] for item in plugin["shortcut"]] == ["open", "displays-shortcut"]
     assert (plugin["panel"][0]["placement"], plugin["panel"][0]["position"]) == ("floating", "center")
     assert "hyprland" in plugin["dependencies"] and "niri-screenshare" not in plugin["dependencies"]
+    def flatten_json(data, prefix=""):
+        flat = {}
+        for key, value in data.items():
+            path = f"{prefix}.{key}" if prefix else key
+            if isinstance(value, dict):
+                flat.update(flatten_json(value, path))
+            else:
+                flat[path] = value
+        return flat
+    en = flatten_json(json.loads((destination / "translations/en.json").read_text()))
+    zh = flatten_json(json.loads((destination / "translations/zh-Hans.json").read_text()))
+    assert en and set(en) == set(zh), "en/zh-Hans translation keys differ"
+    assert zh["panel.title"] == "显示器" and zh["action.preview_layout"] == "预览布局"
+    assert zh["pending.title"] == "保留此布局？{seconds} 秒后自动恢复"
+    assert 'tr("shortcut.label"' in (destination / "display-shortcut.luau").read_text()
     with (home / ".config/noctalia/config.toml").open("rb") as stream:
         shell_config = tomllib.load(stream)
     assert shell_config["plugins"]["enabled"] == ["xendr1a/mycfg-desktop"]
     assert [item["type"] for item in shell_config["control_center"]["shortcuts"]] == [
-        "wifi", "bluetooth", "caffeine", "nightlight", "notification", "power_profile",
+        "wifi", "bluetooth", "caffeine", "nightlight", "notification", "xendr1a/mycfg-desktop:displays-shortcut",
     ]
     shell_state = tomllib.loads((home / ".local/state/noctalia/settings.toml").read_text())
     repo_state = tomllib.loads((root / "noctalia/settings.toml").read_text())

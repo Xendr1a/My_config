@@ -1,0 +1,167 @@
+{
+  "panel": {
+    "title": "显示器",
+    "status_connected": "已连接 {connected} 台 · 启用 {enabled} 台"
+  },
+  "tab": {
+    "displays": "显示器",
+    "profiles": "方案"
+  },
+  "action": {
+    "refresh": "刷新显示器状态",
+    "close": "关闭",
+    "reset": "重置",
+    "preview": "预览",
+    "preview_layout": "预览布局",
+    "keep": "保留布局",
+    "revert": "恢复原布局",
+    "apply": "应用",
+    "delete": "删除",
+    "cancel": "取消",
+    "save": "保存",
+    "full_manager": "完整管理",
+    "advanced_gui": "高级设置",
+    "delete_profile": "删除方案",
+    "preview_tip": "预览当前草稿布局 20 秒，超时自动恢复",
+    "preview_blocked_tip": "请先确认或恢复当前预览",
+    "reset_tip": "放弃草稿修改并重新读取实时布局",
+    "refresh_tip": "刷新实时显示状态",
+    "close_tip": "关闭",
+    "delete_tip": "删除这个方案"
+  },
+  "status": {
+    "loading": "正在读取显示器…",
+    "no_state": "没有显示器状态",
+    "updating": "正在更新…"
+  },
+  "daemon": {
+    "running": "热插拔守护运行中",
+    "stopped": "热插拔守护未运行"
+  },
+  "pending": {
+    "title": "保留此布局？{seconds} 秒后自动恢复",
+    "note": "预览已生效；点击“保留布局”保存，否则会自动恢复原布局。关闭本面板也不会中断回滚。"
+  },
+  "message": {
+    "timeout": "显示命令超时",
+    "command_failed": "mycfg-display {action} 执行失败",
+    "cannot_start": "无法启动 mycfg-display",
+    "preview_applied": "预览已生效，请保留布局或等待自动恢复。",
+    "preview_profile": "已预览方案：{label}。请保留布局或等待自动恢复。",
+    "confirmed": "布局已保留并保存。",
+    "reverted": "布局已恢复。",
+    "deleted": "已删除方案：{name}。",
+    "saved": "已保存方案：{name}。",
+    "preview_timed_out": "预览超时，已恢复之前的布局。",
+    "name_required": "请先填写方案名称。",
+    "name_invalid": "方案名只能包含字母、数字、点、下划线和连字符（1–40 个字符）。",
+    "builtin_reserved": "内置方案名已保留，请换一个名称。",
+    "keep_one": "至少保留一台启用的显示器。",
+    "enable_first": "“{name}”已关闭，请先启用。",
+    "need_second": "请先启用另一台显示器，才能调整相对位置。",
+    "gui_failed": "无法打开高级显示器管理界面"
+  },
+  "layout": {
+    "title": "布局",
+    "hint": "拖动显示器左侧的拖柄到箭头区域，或选中显示器后用方向按钮调整相对位置。",
+    "empty": "草稿中没有启用的显示器",
+    "empty_thumb": "空",
+    "select": "选择 {name}",
+    "mirror_line": "镜像：{rows}",
+    "mirror_item": "{name} 镜像到 {target}",
+    "move": "移动 {name}",
+    "select_display": "选择一台显示器",
+    "drag_tip": "拖到箭头区域，相对于另一台显示器放置",
+    "tip_above": "放到另一台显示器上方",
+    "tip_left": "放到左侧",
+    "tip_right": "放到右侧",
+    "tip_below": "放到下方",
+    "preview_tip": "预览草稿布局 20 秒，超时自动恢复"
+  },
+  "monitor": {
+    "builtin": "内置屏",
+    "external": "外接屏",
+    "enabled": "启用",
+    "off": "已关闭",
+    "mirror_suffix": " · 镜像",
+    "not_mirrored": "不镜像",
+    "mirror_to": "镜像到"
+  },
+  "field": {
+    "resolution": "分辨率",
+    "refresh": "刷新率",
+    "rotation": "旋转",
+    "scale": "缩放",
+    "vrr": "可变刷新率（VRR）",
+    "position": "位置"
+  },
+  "rotation": {
+    "normal": "正常",
+    "r90": "90°",
+    "r180": "180°",
+    "r270": "270°",
+    "flipped": "水平翻转",
+    "flipped90": "水平翻转 90°",
+    "flipped180": "水平翻转 180°",
+    "flipped270": "水平翻转 270°"
+  },
+  "pos": {
+    "left": "左移 16 像素",
+    "right": "右移 16 像素",
+    "up": "上移 16 像素",
+    "down": "下移 16 像素",
+    "center": "移到 0,0"
+  },
+  "profiles": {
+    "title": "方案",
+    "active": "当前：{label}",
+    "meta": "{count} 个输出 · {kind}",
+    "delete_confirm": "删除这个方案？",
+    "apply_tip": "预览并应用 {label}（20 秒后自动恢复）",
+    "unavailable_tip": "当前连接的显示器无法使用此方案",
+    "save_title": "保存当前布局",
+    "save_desc": "把当前显示器布局保存为可复用的固定方案，并设为当前方案。",
+    "name_placeholder": "方案名称",
+    "label_placeholder": "显示名称（可选）",
+    "builtin_badge": "内置",
+    "active_badge": "当前",
+    "unavailable_badge": "不可用"
+  },
+  "profile": {
+    "laptop": "仅内屏",
+    "external": "仅外接",
+    "extend": "扩展",
+    "mirror": "镜像",
+    "custom": "自定义",
+    "desc": {
+      "laptop": "仅使用内置屏幕",
+      "external": "仅使用外接显示器",
+      "extend": "外接屏在左，内置屏在右",
+      "mirror": "将所有显示器镜像到主输出",
+      "custom": "保存的自定义布局",
+      "saved": "从当前布局保存"
+    }
+  },
+  "kind": {
+    "internal-only": "仅内屏",
+    "external-only": "仅外接",
+    "extend": "扩展",
+    "mirror": "镜像",
+    "fixed": "固定布局"
+  },
+  "bar": {
+    "label": "{profile} · {count} 屏",
+    "tooltip": "显示方案：{profile} · {connected} 台已连接",
+    "tooltip_pending": " · 预览待确认",
+    "default": "显示器",
+    "tooltip_default": "显示器管理"
+  },
+  "shortcut": {
+    "label": "{profile} · {count} 屏",
+    "default": "显示器",
+    "desktop": "桌面"
+  },
+  "gui": {
+    "error": "无法打开高级显示器管理界面"
+  }
+}

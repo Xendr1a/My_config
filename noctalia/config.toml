@@ -79,5 +79,6 @@ type = "nightlight"
 [[control_center.shortcuts]]
 type = "notification"
 
+# 控制中心主页快捷块（Noctalia 最多显示 6 个；显示器入口占用原 power_profile 槽）
 [[control_center.shortcuts]]
-type = "power_profile"
+type = "xendr1a/mycfg-desktop:displays-shortcut"

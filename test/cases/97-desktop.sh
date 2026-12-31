@@ -50,9 +50,13 @@ panel = (root / "noctalia/plugins/mycfg-desktop/panel.luau").read_text(encoding=
 assert "mycfg-display-gui" in panel and "docked-dp" not in panel
 bar = (root / "noctalia/plugins/mycfg-desktop/display-bar.luau").read_text(encoding="utf-8")
 assert "barWidget.render" in bar and "xendr1a/mycfg-desktop:displays" in bar
+assert 'tr("bar.label"' in bar
 display_panel = (root / "noctalia/plugins/mycfg-desktop/display-panel.luau").read_text(encoding="utf-8")
 assert "onDisplaysDrop" in display_panel and "apply-layout" in display_panel and "--json" in display_panel
-assert "Keep this layout?" in display_panel and "mycfg-display-gui" in display_panel
+assert 'tr("pending.title"' in display_panel and "mycfg-display-gui" in display_panel
+display_shortcut = (root / "noctalia/plugins/mycfg-desktop/display-shortcut.luau").read_text(encoding="utf-8")
+assert 'tr("shortcut.label"' in display_shortcut and "togglePanel" in display_shortcut
+assert '"xendr1a/mycfg-desktop:displays-shortcut"' in (root / "noctalia/config.toml").read_text(encoding="utf-8")
 cli = root / "local/bin/mycfg-desktop"
 assert cli.stat().st_mode & 0o111
 assert "display-gui" in cli.read_text(encoding="utf-8")

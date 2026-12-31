@@ -60,8 +60,13 @@ hyprctl reload               # 或重新登录；加载新的 hypr/monitors.lua 
 
 ## 使用
 
+**Noctalia（主入口，中文界面）**：
+- 顶栏 `xendr1a/mycfg-desktop:displays-bar`：显示器图标 + 当前方案 + 连接数（如「自定义 · 2 屏」）；点击/右键打开中文弹层。
+- 弹层 `xendr1a/mycfg-desktop:displays`：`显示器` 页（视觉布局、拖柄 DnD/方向按钮、分辨率/刷新率/缩放/旋转/镜像/VRR/启停/X-Y/预览布局）与 `方案` 页（内置/自定义方案缩略图、应用、删除、保存当前）；20s 倒计时条「保留此布局？N 秒后自动恢复 / 恢复原布局 / 保留布局」；底部「热插拔守护运行中 / 预览 / 高级设置」。文案通过 `translations/en.json` 与 `translations/zh-Hans.json` 由 `noctalia.tr` 跟随 Noctalia 语言。
+- 控制中心主页：Noctalia 5.8 无插件卡片/slot 扩展点；使用官方 `[[shortcut]]` 扩展点 `xendr1a/mycfg-desktop:displays-shortcut`（快捷网格最多 6 格，已用其替换原 `power_profile` 槽）显示动态图标与「方案 · N 屏」标签，点击打开显示弹层。没有迷你布局预览（需 Noctalia 上游支持）。
+
 ```shell
-mycfg-display-gui                              # 打开可视化设置界面（应用菜单里的 "Displays"）
+mycfg-display-gui                              # 打开高级 GTK 设置界面（应用菜单里的 "Displays"；后备/调试）
 mycfg-display-gui --page profiles              # 直接打开某一页：displays/layouts/profiles/settings/about
 mycfg-display status                           # 实时输出、当前方案、守护、待确认预览
 mycfg-display profiles                         # 所有方案的可用性/活动状态
