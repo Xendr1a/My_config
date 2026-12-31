@@ -139,7 +139,7 @@ def noctalia_post(tmp, home, env):
 
 def mime_defaults(tmp, home, env, cli):
     applications = home / ".local/share/applications"
-    applications.mkdir(parents=True)
+    applications.mkdir(parents=True, exist_ok=True)
 
     def desktop(name, types):
         (applications / f"{name}.desktop").write_text(
@@ -489,6 +489,11 @@ def main(tmp):
     lib_dir = home / ".local/lib/mycfg-desktop"
     assert os.access(executable, os.X_OK) and (lib_dir / "display.py").is_file()
     assert not (lib_dir / "kanshi_config.py").exists() and not (lib_dir / "layout.py").exists()
+    assert os.access(home / ".local/bin/mycfg-display", os.X_OK)
+    assert os.access(home / ".local/bin/mycfg-display-gui", os.X_OK)
+    assert (home / ".local/lib/mycfg-display/backend.py").is_file()
+    assert (home / ".local/share/mycfg-display/default-profiles.json").is_file()
+    assert (home / ".config/hypr/monitors.lua").read_text().count("mycfg-display") >= 2
     passed("正式安装入口在隔离 HOME 安装 Hyprland 配置、插件、可执行命令与精简实现")
     desktop_entry(tmp, env)
     noctalia_post(tmp, home, env)
@@ -525,65 +530,81 @@ def main(tmp):
         assert rejected.returncode == 2, (obsolete, rejected.returncode, rejected.stderr)
     passed("已移除废弃的 kanshi/layout/portal-set 子命令")
 
-    # Hyprland-native display tests
+    # Hyprland display tests through mycfg-display engine (mock hyprctl updates state on hl.monitor eval)
     monitors_path = tmp / "monitors.json"
-    edp_on = {"name": "eDP-1", "width": 2240, "height": 1400, "refreshRate": 60.002,
-              "scale": 1.25, "x": 0, "y": 0, "vrr": True, "disabled": False}
-    edp_off = edp_on | {"disabled": True}
-    dp1_on = {"name": "DP-1", "width": 2560, "height": 1440, "refreshRate": 200.0,
-              "scale": 1.0, "x": 0, "y": 0, "vrr": False, "disabled": False}
-    dp2_on = {"name": "DP-2", "width": 2560, "height": 1440, "refreshRate": 200.0,
-              "scale": 1.0, "x": 0, "y": 0, "vrr": False, "disabled": False}
+
+    def mk(name, width, height, refresh, scale, x, y, vrr, disabled, modes, transform=0):
+        return {"name": name, "width": width, "height": height, "refreshRate": refresh,
+                "scale": scale, "x": x, "y": y, "vrr": vrr, "disabled": disabled,
+                "transform": transform, "mirrorOf": "none", "make": "Mock", "model": name,
+                "availableModes": modes}
+
+    edp_modes = ["2240x1400@60.00Hz", "2240x1400@120.00Hz"]
+    dp1_modes = ["2560x1440@200.00Hz", "1920x1080@60.00Hz"]
+    dp2_modes = ["2560x1440@200.00Hz", "1920x1080@60.00Hz"]
+    hdmi_modes = ["1920x1080@60.00Hz", "1920x1080@200.00Hz"]
+    edp_on = mk("eDP-1", 2240, 1400, 60.0, 1.25, 0, 0, True, False, edp_modes)
+    edp_off = mk("eDP-1", 0, 0, 0.0, 1.25, 0, 0, True, True, edp_modes)
+    dp1_on = mk("DP-1", 2560, 1440, 200.0, 1.0, 0, 0, False, False, dp1_modes)
+    dp2_on = mk("DP-2", 2560, 1440, 200.0, 1.0, 0, 0, False, False, dp2_modes)
 
     monitors_path.write_text(json.dumps([edp_on]))
     (tmp / "activeworkspace.json").write_text(json.dumps({
         "id": 1, "name": "1", "monitor": "eDP-1", "tiledLayout": "scrolling",
     }))
     initial = cli("display-status")
-    assert initial["active"] == "mobile" and initial["active_label"] == "Built-in eDP-1"
-    assert [item["name"] for item in initial["usable"]] == ["mobile"]
+    assert initial["active"] == "laptop" and initial["active_label"] == "Laptop"
+    usable_names = [item["name"] for item in initial["usable"]]
+    assert "laptop" in usable_names and "custom" in usable_names and "external" not in usable_names
     assert initial["layout"] == "scrolling" and initial["workspace"]["id"] == 1
     assert initial["outputs"][0]["vrr"] is True and initial["outputs"][0]["disabled"] is False
+    assert initial["outputs"][0]["available_modes"]
     cycle_mobile = cli("display-cycle")
-    assert cycle_mobile["active"] == "mobile" and cycle_mobile["changed"] is False
-    assert "not usable" in cli("display-switch", "docked-dp1", ok=False)["error"]
+    assert cycle_mobile["changed"] is True and cycle_mobile["active"] in ("laptop", "custom")
+    assert "not usable" in cli("display-switch", "external", ok=False)["error"]
     assert "Unknown display profile" in cli("display-switch", "nonexistent", ok=False)["error"]
-    passed("mobile 拓扑检测、工作区布局读取、单档位 cycle 与非法档位拦截")
+    passed("mobile 拓扑检测、工作区布局读取、mycfg-display 单档位 cycle 与非法档位拦截")
 
     monitors_path.write_text(json.dumps([dp1_on, edp_off]))
     (tmp / "commands").write_text("")
     dp1_status = cli("display-status")
-    assert dp1_status["active"] == "docked-dp1"
-    assert [item["name"] for item in dp1_status["usable"]] == ["docked-dp1", "docked-dp1-dual"]
+    assert dp1_status["active"] == "external"
+    usable_names = [item["name"] for item in dp1_status["usable"]]
+    assert {"laptop", "external", "extend", "mirror"} <= set(usable_names)
     cycled = cli("display-cycle")
-    assert (cycled["previous"], cycled["active"], cycled["changed"]) == ("docked-dp1", "docked-dp1-dual", True)
-    assert any('eval require("monitors").cycle()' in line for line in (tmp / "commands").read_text().splitlines())
+    assert cycled["changed"] is True and cycled["active"] == "extend"
+    commands = (tmp / "commands").read_text().splitlines()
+    assert any("hl.monitor(" in line for line in commands), commands
+    assert not any('require("monitors")' in line for line in commands), commands
     edp_after = next(item for item in cli("display-status")["outputs"] if item["name"] == "eDP-1")
-    assert edp_after["disabled"] is False and edp_after["x"] == 2560
-    switched = cli("display-switch", "docked-dp1")
-    assert (switched["previous"], switched["active"], switched["changed"]) == ("docked-dp1-dual", "docked-dp1", True)
-    assert any('eval require("monitors").apply("docked-dp1")' in line
-               for line in (tmp / "commands").read_text().splitlines())
-    passed("DP-1 拓扑在 docked-dp1 与 docked-dp1-dual 间通过 hyprctl eval 切换")
+    assert edp_after["disabled"] is False and edp_after["x"] == 2560, edp_after
+    switched = cli("display-switch", "external")
+    assert switched["active"] == "external" and switched["changed"] is True
+    edp_after = next(item for item in cli("display-status")["outputs"] if item["name"] == "eDP-1")
+    assert edp_after["disabled"] is True
+    passed("DP-1 拓扑在 external 与 extend 间通过 mycfg-display/hl.monitor 切换")
 
     monitors_path.write_text(json.dumps([dp2_on, edp_on | {"x": 2560}]))
-    assert cli("display-status")["active"] == "docked-dp2"
-    assert cli("display-switch", "docked-dp2-external")["active"] == "docked-dp2-external"
-    assert cli("display-cycle")["active"] == "docked-dp2"
-    assert "not usable" in cli("display-switch", "docked-dp1", ok=False)["error"]
-    passed("DP-2 拓扑在 docked-dp2 与 docked-dp2-external 间切换并拒绝跨拓扑档位")
+    assert cli("display-status")["active"] == "extend"
+    assert cli("display-switch", "external")["active"] == "external"
+    assert cli("display-switch", "extend")["active"] == "extend"
+    assert cli("display-cycle")["active"] == "mirror"
+    mirror_status = cli("display-status")
+    assert mirror_status["active"] == "mirror", mirror_status
+    assert cli("display-switch", "laptop")["active"] == "laptop"
+    passed("DP-2 拓扑切换 external/extend/mirror/laptop 并写入 active 方案")
 
     (tmp / "activeworkspace-failure").touch()
     degraded = cli("display-status")
-    assert degraded["active"] == "docked-dp2" and degraded["layout"] is None and degraded["workspace"] is None
+    assert degraded["layout"] is None and degraded["workspace"] is None
     (tmp / "activeworkspace-failure").unlink()
 
-    monitors_path.write_text(json.dumps([{"name": "HDMI-A-1", "width": 1920, "height": 1080,
-                                          "refreshRate": 60.0, "scale": 1.0, "x": 0, "y": 0,
-                                          "vrr": False, "disabled": False}]))
+    monitors_path.write_text(json.dumps([
+        mk("HDMI-A-1", 1920, 1080, 60.0, 1.0, 0, 0, False, False, hdmi_modes)
+    ]))
     unknown = cli("display-status")
-    assert unknown["active"] is None and unknown["usable"] == []
-    assert "No display profile" in cli("display-cycle", ok=False)["error"]
+    assert unknown["active"] == "external"
+    assert any(item["name"] == "external" for item in unknown["usable"])
 
     (tmp / "hyprctl-failure").touch()
     cli("display-status", ok=False)

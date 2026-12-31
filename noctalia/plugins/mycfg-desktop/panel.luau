@@ -147,8 +147,13 @@ local function displayPage()
             end, busy == 0 and not isActive, isActive and "primary" or "outline"))
         end
         table.insert(rows, heading("Switch display profile"))
+        table.insert(actions, button("Open display manager", function()
+            noctalia.runAsync({ "mycfg-display-gui" }, function(result)
+                if result.exitCode ~= 0 then noctalia.notifyError("Cannot open display manager", result.stderr) end
+            end)
+        end, true, "outline", "monitor"))
         table.insert(rows, card({
-            detail("Profiles managed natively by Hyprland (~/.config/hypr/monitors.lua). Press Mod+P to cycle."),
+            detail("Profiles managed by mycfg-display (profiles.json). Press Mod+P to cycle; open the full app for drag layout, editing and rollback preview."),
             ui.row({ gap = 8 }, actions),
         }))
     end

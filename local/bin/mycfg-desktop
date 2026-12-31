@@ -20,13 +20,14 @@ def arguments():
     for name, help_text in (
         ("display-status", "read live Hyprland outputs, active profile and workspace layout"),
         ("display-cycle", "cycle to the next usable Hyprland display profile"),
+        ("display-gui", "open the visual mycfg-display manager"),
         ("portal-status", "read Hyprland Portal routing, installed providers and daemon status"),
         ("mime-status", "read MIME default applications and candidates"),
         ("maintenance", "check workspace binding, config drift, packages and pending migrations"),
     ):
         commands.add_parser(name, help=help_text)
     cmd = commands.add_parser("display-switch", help="switch to a usable Hyprland display profile")
-    cmd.add_argument("profile", help="profile name (mobile, docked-dp1, docked-dp1-dual, docked-dp2, docked-dp2-external)")
+    cmd.add_argument("profile", help="profile name (built-in laptop, external, extend, mirror, custom, or a saved profile)")
     cmd = commands.add_parser("mime-set", help="set the default application for one MIME type (the web group covers http/https/HTML at once)")
     cmd.add_argument("revision")
     cmd.add_argument("mime", choices=integration.MIME_TYPES)
@@ -47,6 +48,7 @@ def main():
         "display-status": lambda: display.status(workspace),
         "display-cycle": lambda: display.cycle(workspace),
         "display-switch": lambda: display.switch(workspace, args.profile),
+        "display-gui": lambda: display.open_gui(),
         "portal-status": lambda: integration.portal_status(workspace),
         "mime-status": lambda: integration.mime_status(workspace),
         "mime-set": lambda: integration.mime_change(workspace, args),

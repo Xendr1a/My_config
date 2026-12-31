@@ -191,7 +191,8 @@ if ok and type(noctalia_theme) == "table" and noctalia_theme.apply_theme then
     noctalia_theme.apply_theme()
 end
 
--- Autostart desktop shell
+-- Autostart desktop shell and display hotplug daemon
 hl.on("hyprland.start", function()
     hl.exec_cmd("noctalia")
+    hl.exec_cmd("mycfg-display daemon --ensure")
 end)

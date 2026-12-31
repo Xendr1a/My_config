@@ -24,7 +24,7 @@
 
 - 合成器 **Hyprland 0.57 (Lua)**（默认 `scrolling` 滚动式列布局，可按工作区热切 `scrolling`/`dwindle`/`master`/`monocle`；Phase 3 起不再保留 Niri / kanshi 共存）；桌面 Shell **Noctalia v5.8**（`extra/noctalia`，二进制 `noctalia`）
 - 登录器 **greetd + noctalia-greeter**（`/etc/greetd/config.toml`），配合 `uwsm` 管理会话
-- 显示：内屏 `eDP-1` 2240x1400@60.002、缩放 1.25、启用 VRR。外接 HKC G27H2Max 2560x1440@200、缩放 1。由原生 Lua 模块 [`hypr/monitors.lua`](hypr/monitors.lua) 唯一管理热插拔防抖与档位切换（kanshi 已退役）。
+- 显示：内屏 `eDP-1` 2560x1600@60、缩放 1.25、启用 VRR；外接 `HDMI-A-1`（SAC N50pro 6）1920x1080@60、缩放 1。多显示器管理由 [`mycfg-display`](docs/mycfg-display.md) 负责（GUI + CLI + `hypr/monitors.lua` 兜底/合盖委托 + `hyprland.start` 热插拔守护；kanshi 已退役）。
 - 默认终端 Kitty，使用 CaskaydiaCove Nerd Font Mono 11 pt、Noctalia 配色、78% 背景不透明度和合成器毛玻璃模糊。Shell 使用 zsh + oh-my-zsh（`/usr/share/oh-my-zsh`）+ powerlevel10k。
 - 输入法 fcitx5，当前默认 `pinyin`；Hyprland 使用原生 XWayland
 - 代理统一 `127.0.0.1:7897`（Clash Verge）；防火墙 firewalld（`nftables.service` 未启用）
@@ -242,17 +242,15 @@ greetd 的两个文件（`/etc/greetd/config.toml`、`/etc/pam.d/greetd`）装�
 
 用户级打包与 AUR 配置：`pacman/makepkg.conf` 关闭默认 `debug` 打包，`yay/config.json` 开启构建后自动清理缓存（`cleanAfter: true`，保留默认 `removemake`），只记录非默认覆盖项以避免本机路径或 yay 版本号漂移。
 
-## 外接显示器（Hyprland 原生 Lua）
+## 多显示器管理（Hyprland / mycfg-display）
 
-| profile | 触发 | 结果 |
-|---|---|---|
-| `docked-dp1` | 内屏和 DP-1 已连接（默认） | 仅启用 `DP-1`，位置 `0x0` |
-| `docked-dp1-dual` | 内屏和 DP-1 已连接（`Mod+P` 切换） | `DP-1` 在左 `0x0`，`eDP-1` 在右 `2560x0`，内屏启用 VRR |
-| `docked-dp2` | 内屏和 DP-2 已连接（默认） | `DP-2` 在左 `0x0`，`eDP-1` 在右 `2560x0`，内屏启用 VRR |
-| `docked-dp2-external` | 内屏和 DP-2 已连接（`Mod+P` 切换） | 仅启用 `DP-2`，位置 `0x0` |
-| `mobile` | 仅内屏已连接 | 启用 `eDP-1`，位置 `0x0`，启用 VRR |
+[`mycfg-display`](docs/mycfg-display.md) 提供可视化 GTK4/Libadwaita 设置界面与 CLI：实时读取 `hyprctl monitors all -j`，拖拽排列显示器，调整分辨率/刷新率/缩放/旋转/坐标/VRR/镜像/启用，管理多套布局方案（Laptop / External / Extend / Mirror / Custom 及自定义名称），应用前预览与独立 watcher 超时自动回滚，监听 Hyprland socket2 热插拔事件自动切换方案。布局方案存于 `~/.config/mycfg-display/profiles.json`（不覆盖 `hyprland.conf`，也不覆盖现有配置）。
 
-[`hypr/monitors.lua`](hypr/monitors.lua) 监听 `hyprland.start`、`monitor.added`（300ms 防抖）和 `monitor.removed`（1500ms 防抖，防止 DPMS 唤醒时 DisplayPort HPD 瞬断导致输出反复开关）事件自动应用默认档位，按 `Mod+P` 或在 Desktop 面板点击档位按钮（`mycfg-desktop display-switch <profile>` / `display-cycle`）即时切换。kanshi 已退役，`hypr/monitors.lua` 是唯一显示档位管理逻辑。
+- 打开界面：`mycfg-display-gui`（应用菜单 Displays）或 `mycfg-desktop display-gui`；`mycfg-display status / profiles / doctor` 查看状态与诊断。
+- 切换：`Mod+P` 仍按 `mycfg-display cycle` 循环可用方案；`Mod+Shift+P` 仍熄屏；合盖切仅外接屏、开盖恢复（`mycfg-display lid close/open`）。
+- 热插拔：`hypr/hyprland.lua` 在 `hyprland.start` 调用 `mycfg-display daemon --ensure`；守护监听 `monitoradded/removed`（含 v2）与 `configreloaded`，防抖后按 `hotplug` 策略切换；`hypr/monitors.lua` 只保留兜底 `hl.monitor` 规则与旧 `monitors.cycle()/apply()` 兼容转发，不再硬编码 DP 档位或重复热插拔。
+- 旧 `mycfg-desktop display-status/cycle/switch` 与 Noctalia Desktop 面板继续可用，数据来自同一引擎；`mycfg-desktop open display` 面板新增 "Open display manager"。
+- 安装：`./install.sh --apply` 后 `hyprctl reload`（见 [`docs/mycfg-display.md`](docs/mycfg-display.md) 模块架构、GUI/CLI、方案格式、预览回滚、测试与未验证项）。
 
 ## Noctalia v5
 

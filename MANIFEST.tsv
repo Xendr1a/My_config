@@ -1,6 +1,6 @@
 # TSV：仓库路径、安装路径、权限(user/root)、说明四个必填字段；可选第五字段：state=运行时状态（保留实机已有文件，check-sync 不计漂移失败），mirror=仓库独占目录（同步时清理实机多余旧文件；普通目录默认保留实机额外文件）
-hypr/hyprland.lua	~/.config/hypr/hyprland.lua	user	Hyprland 0.57 Lua 主配置：外观、滚动/平铺布局、输入、动画与模块加载
-hypr/monitors.lua	~/.config/hypr/monitors.lua	user	Hyprland 原生 Lua 显示档位管理（热插拔与 Mod+P 切换）
+hypr/hyprland.lua	~/.config/hypr/hyprland.lua	user	Hyprland 0.57 Lua 主配置：外观、布局、输入、动画、模块加载与 mycfg-display 守护启动
+hypr/monitors.lua	~/.config/hypr/monitors.lua	user	Hyprland 显示集成：兜底 monitor 规则 + 合盖开关委托 mycfg-display
 hypr/rules.lua	~/.config/hypr/rules.lua	user	Hyprland 窗口与层规则（Noctalia 毛玻璃、画中画、fcitx5、Luciole 等）
 hypr/binds.lua	~/.config/hypr/binds.lua	user	Hyprland 快捷键（应用、Noctalia 截图、布局感知导航、热切布局与便签）
 hypr/noctalia.lua	~/.config/hypr/noctalia.lua	user	Noctalia 生成的 Hyprland 边框/分组配色，缺失时初始化	state
@@ -44,7 +44,7 @@ local/share/fcitx5/themes/carbon-dark/	~/.local/share/fcitx5/themes/carbon-dark/
 noctalia/config.toml	~/.config/noctalia/config.toml	user	noctalia v5 声明式配置
 noctalia/palettes/	~/.config/noctalia/palettes/	user	noctalia 自定义配色方案
 noctalia/settings.toml	~/.local/state/noctalia/settings.toml	user	noctalia 运行时状态（GUI 改写、壁纸轮换，会漂）；新装种子仅锁屏/熄屏，不自动挂起	state
-noctalia/plugins/mycfg-desktop/	~/.local/share/noctalia/plugins/mycfg-desktop/	user	dotfiles 桌面管理顶栏入口和浮动面板	mirror
+noctalia/plugins/mycfg-desktop/	~/.local/share/noctalia/plugins/mycfg-desktop/	user	dotfiles 桌面管理顶栏入口和浮动面板（显示档位读取 mycfg-display）	mirror
 tmux/.tmux.conf	~/.config/tmux/.tmux.conf	user	oh-my-tmux 上游主文件（含前置前缀 Ctrl+x 定制，升级上游时需保留）
 tmux/.tmux.conf.local	~/.config/tmux/.tmux.conf.local	user	本地自定义（前缀 Ctrl+x，开启 extended-keys 与无前缀高频快捷键）
 nvim/	~/.config/nvim/	user	lazy.nvim + 原生 LSP
@@ -114,8 +114,13 @@ local/lib/ctfrun/	~/.local/lib/ctfrun/	user	ctfrun/ctfdbg 共享沙箱初始化�
 local/completions/_ctfrun	~/.oh-my-zsh/custom/completions/_ctfrun	user	ctfrun/ctfdbg 的 zsh 补全（oh-my-zsh 已把它放进 $fpath，装完新开 shell 生效）
 local/bin/hmcl-bin	~/.local/bin/hmcl-bin	user	HMCL 的 java/xwayland 包装
 local/bin/mailsend	~/.local/bin/mailsend	user	命令行发信：复用 Thunderbird 凭据（password / Gmail XOAUTH2），不落明文密码
-local/bin/mycfg-desktop	~/.local/bin/mycfg-desktop	user	桌面管理命令入口（Hyprland 显示档位、Portal 只读检查、默认应用与维护）
-local/lib/mycfg-desktop/	~/.local/lib/mycfg-desktop/	user	Hyprland 显示档位、Portal 检查、默认应用与维护检查实现	mirror
+local/bin/mycfg-desktop	~/.local/bin/mycfg-desktop	user	桌面管理命令入口（Hyprland 显示状态/切换委托 mycfg-display、Portal 只读检查、默认应用与维护）
+local/lib/mycfg-desktop/	~/.local/lib/mycfg-desktop/	user	桌面管理实现（显示命令委托 mycfg-display、Portal 检查、默认应用与维护检查）	mirror
+local/bin/mycfg-display	~/.local/bin/mycfg-display	user	Hyprland 多显示器管理 CLI：状态、布局方案、预览回滚、热插拔守护与诊断
+local/bin/mycfg-display-gui	~/.local/bin/mycfg-display-gui	user	Hyprland 多显示器可视化设置界面（GTK4/Libadwaita）
+local/lib/mycfg-display/	~/.local/lib/mycfg-display/	user	mycfg-display 实现（Display Discovery/Controller、Layout Engine、Profile Manager、Rollback、Hotplug、Config、GUI）	mirror
+local/share/mycfg-display/default-profiles.json	~/.local/share/mycfg-display/default-profiles.json	user	默认布局方案与热插拔策略种子（首次运行时生成 ~/.config/mycfg-display/profiles.json）
+local/share/applications/mycfg-display.desktop	~/.local/share/applications/mycfg-display.desktop	user	桌面应用菜单入口：Displays（mycfg-display-gui）
 micmute-led/micmute-led-sync.sh	~/.local/bin/micmute-led-sync.sh	user	麦克风静音 LED 同步脚本
 micmute-led/micmute-led-sync.service	~/.config/systemd/user/micmute-led-sync.service	user	对应 user 服务
 micmute-led/90-micmute-led.rules	/etc/udev/rules.d/90-micmute-led.rules	root	LED 文件权限
