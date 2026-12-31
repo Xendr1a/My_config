@@ -3,9 +3,18 @@ import type {
 	GuardianConfig,
 	GuardianDecision,
 	GuardianRequest,
+	GuardianSessionGrantOutcome,
 	GuardianStats,
 	ReviewerMode,
 } from "./types.ts";
+
+/** Shared prompt labels for session-scoped "always allow" confirmations. */
+export const SESSION_ALLOW_FILE_LABEL = "Always allow writes to this file in this conversation";
+export const SESSION_ALLOW_CWD_LABEL = "Always allow this directory in this conversation";
+export const SESSION_ALLOW_COMMAND_NETWORK_LABEL =
+	"Always allow this command (network only) in this conversation";
+export const SESSION_ALLOW_COMMAND_UNSANDBOXED_LABEL =
+	"Always allow this command (unsandboxed) in this conversation";
 
 /**
  * Process-global symbol slots so sibling extensions (`codex-sandbox.ts`) and
@@ -27,6 +36,22 @@ export interface GuardianService {
 	setMode(mode: ReviewerMode, persist?: boolean): void;
 	getConfig(): GuardianConfig;
 	getStats(): GuardianStats;
+	recordPrompt?(): void;
+	recordSessionCommandGrant?(command: string, cwd: string, outcome: GuardianSessionGrantOutcome): void;
+	recordSessionPathGrant?(path: string, recursive?: boolean): void;
+}
+
+/** Whether a confirmation prompt became stale due to policy reload or session switch. */
+export function guardianPromptStateChanged(
+	guardian: GuardianService | undefined,
+	configBefore: GuardianConfig | undefined,
+	sessionBefore: string | undefined,
+	sessionNow: string | undefined,
+): boolean {
+	if (!guardian) return false;
+	const configNow = guardian.getConfig();
+	return configNow !== configBefore || configNow.policy?.kind === "fault" ||
+		(sessionNow ?? undefined) !== (sessionBefore ?? undefined);
 }
 
 export interface PermissionSystemAuthorizerVerdict {
@@ -66,6 +91,7 @@ export interface PermissionSystemPromptDetails {
 	toolName?: string;
 	path?: string;
 	command?: string;
+	ruleFloor?: unknown;
 	target?: string;
 	surface?: string | null;
 	value?: string | null;

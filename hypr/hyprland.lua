@@ -89,6 +89,10 @@ hl.config({
         },
     },
 
+    cursor = {
+        no_warps = true,
+    },
+
     xwayland = {
         enabled = true,
         force_zero_scaling = true,

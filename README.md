@@ -51,8 +51,8 @@ Hyprland（`Super` 即 `Mod`，定义在 [`hypr/binds.lua`](hypr/binds.lua)）�
 | 键 | 作用 |
 |---|---|
 | `Mod+Q` | 关闭当前窗口 |
-| `Mod+H/J/K/L` 或 `Mod+方向键` | 切换焦点：左/下/上/右（`scrolling` 平铺左右按列聚焦；浮窗方向未命中时优先循环同态浮窗，单浮窗再切平铺） |
-| `Mod+Shift+V` | 在平铺与浮窗之间切换焦点（同工作区） |
+| `Mod+H/J/K/L` 或 `Mod+方向键` | 切换焦点：左/下/上/右（`scrolling` 平铺左右按列聚焦；从全屏切到浮窗，或从浮窗在方向未命中时切回全屏；常规浮窗方向未命中时先循环浮窗，再切平铺） |
+| `Mod+Shift+V` | 在同一工作区内切换焦点。有全屏窗口时优先在全屏与浮窗之间切换，平时在平铺与浮窗之间切换 |
 | `Mod+Ctrl+H/J/K/L` 或 `Mod+Ctrl+方向键` | 移动窗口（`scrolling` 平铺左右换列；浮窗贴工作区边缘） |
 | `Mod+Shift+H/J/K/L` 或 `Mod+Shift+方向键` | 切换焦点到左/下/上/右显示器 |
 | `Mod+Shift+Ctrl+H/J/K/L` 或 `Mod+Shift+Ctrl+方向键` | 将当前窗口移至左/下/上/右显示器 |
@@ -60,6 +60,8 @@ Hyprland（`Super` 即 `Mod`，定义在 [`hypr/binds.lua`](hypr/binds.lua)）�
 | `Mod+U` / `Mod+I` 或 `Mod+Page_Up` / `Mod+Page_Down` | 切换到上/下一个工作区（加 `Ctrl` 将窗口静默移至上/下一个工作区，`follow = false`） |
 | `Mod+Alt+U` / `Mod+Alt+I` | 将当前焦点窗口移至上/下一个工作区并跟随焦点（`movetoworkspace`，`follow = true`） |
 | ``Mod+` `` / ``Mod+Shift+` `` | 显示/隐藏全局便签（`special:scratch`）/ 将窗口静默移入便签（`follow = false`，不弹出） |
+
+切换窗口焦点时保留鼠标位置。滚动仍跟随指针，点击会聚焦指针下的窗口。
 
 **布局、尺寸、浮动与分组**
 
@@ -70,6 +72,7 @@ Hyprland（`Super` 即 `Mod`，定义在 [`hypr/binds.lua`](hypr/binds.lua)）�
 | `Mod+[` / `Mod+]` | 智能并入或弹出左/右相邻列（`scrolling` 布局） |
 | `Mod+R` / `Mod+Shift+R` | 切换下/上一个列宽预设（`scrolling`）；`Mod+R` 在 `dwindle` 切分割、`master` 交换主窗 |
 | `Mod+F` / `Mod+Shift+F` / `Mod+Ctrl+F` | 最大化 / 全屏 / 扩展列宽至可用空间（`scrolling`）。允许应用激活窗口，忽略应用发起的最大化请求（含标题栏按钮），保留 F11 和视频全屏。 |
+| `Alt+Shift+F` | 在 `scrolling` 布局中让主窗口平铺并扩展列宽，同时启用应用的全屏视图，便于与同工作区的浮窗并用。再次按下可退出全屏视图并保留展开的列。 |
 | `Mod+C` / `Mod+Ctrl+C` | 居中当前浮窗或 `scrolling` 活动列 / 适配可见列（`scrolling`） |
 | `Mod+-` / `Mod+=`（加 `Shift` 调高度） | 增量缩小/放大宽度（浮窗及其他布局 ±40px，`scrolling` 平铺 ±10% 列宽）或高度（±40px），支持长按连发 |
 | `Mod+X` / `Mod+Shift+X` | 切换浮动 / 热切换新窗口默认浮动（居中）或平铺（含通知） |
@@ -102,7 +105,7 @@ Hyprland（`Super` 即 `Mod`，定义在 [`hypr/binds.lua`](hypr/binds.lua)）�
 
 Hyprland 的 Portal 路由定义在 [`xdg-desktop-portal/hyprland-portals.conf`](xdg-desktop-portal/hyprland-portals.conf)：文件选择走 `luciole;gtk;`，访问授权与通知走 `gtk;`，截图 / 录屏 / 全局快捷键全部走原生 `hyprland;`。旧的 `niri-portals.conf` 与 `niri-screenshare` 生成的通用 `portals.conf` 已退役，由迁移按哈希清理。 [Manggo 安装与故障处理](docs/manggo.md) · [历史屏幕共享验收（Niri，已归档）](archive/niri-kanshi/docs/screencast-acceptance.md)
 
-tmux：前缀 `Ctrl+x`（连按两次透传字面 `Ctrl+x`；另有兼容前缀 `Ctrl+b`）。开启 `extended-keys`，配合 Kitty 以 CSI u 发送组合键实现无前缀高频快捷键：`Ctrl+1~9` 直切窗口、`Ctrl+Tab` / `Ctrl+Shift+Tab` 切换上/下窗口、`Alt+t` 新建窗口、`Alt+w` 关闭当前 pane、`Alt+h/j/k/l` 切换 pane、`Alt+-` / `Alt+\` 上下/左右分屏。默认开鼠标，选中即复制到系统剪贴板。
+tmux：前缀 `Ctrl+x`（连按两次透传字面 `Ctrl+x`；已移除副前缀 `Ctrl+b` 以避免与 Pi 冲突）。开启 `extended-keys`，配合 Kitty 以 CSI u 发送组合键实现无前缀高频快捷键：`Ctrl+1~9` 直切窗口、`Ctrl+Tab` / `Ctrl+Shift+Tab` 切换上/下窗口、`Alt+t` 新建窗口、`Alt+w` 关闭当前 pane、`Alt+h/j/k/l` 切换 pane、`Alt+-` / `Alt+\` 上下/左右分屏。默认开鼠标，选中即通过 OSC 52 复制到系统剪贴板。
 
 nvim：
 
@@ -195,7 +198,7 @@ greetd 的两个文件（`/etc/greetd/config.toml`、`/etc/pam.d/greetd`）装�
 
 ### 同步全部 Pi 文件
 
-只同步 Pi 时运行 `./install.sh --apply --pi`，完成后重启 Pi。已有运行设置和模型目录会保留，`--restore-state` 会重置这些文件。安装和 Magpie 交互会话启动时会同步压缩预算，并将 `magpie/codex/gpt-6.3-astra` 的旧 272,000 窗口迁移到 872,000，其他窗口保持原值。此迁移基于本机已开启的上游容量。Magpie 重新生成旧窗口后再次同步也会执行迁移。
+只同步 Pi 时运行 `./install.sh --apply --pi`，完成后重启 Pi。已有运行设置和模型目录会保留，`--restore-state` 会重置这些文件。安装和 Magpie 交互会话启动时会同步压缩预算，将 `magpie/codex/gpt-6.3-astra` 的旧 272,000 窗口迁移到 872,000（其他窗口保持原值，基于本机已开启的上游容量），并关闭 `rainyun/*` 的 `supportsOpenAIGrammarTools` 以避免 Rainyun 上游拒绝 `custom_tool_call`。Magpie 重新生成目录后再次同步也会重新应用这些修正。
 
 ### 上下文设置
 
@@ -357,6 +360,6 @@ zsh 补全在 `local/completions/_ctfrun`（两个脚本共用，靠 `#compdef c
 
 安全性边界：和 docker 同一批内核机制（namespace + seccomp + caps），**挡不住内核 0day**；当前目录可写，别把唯一原件放进去跑；联网档下样本以你的网络身份对外发流量；默认断网档下样本仍可经宿主代理访问 `libc.rip`（仅此一个目标）。
 
-## Pi Telegram
+## Pi Telegram（已封存）
 
-`systemd/user/pi-telegram.service` 与 `.d/`（`proxy.conf` 配置 7897 代理 + `NODE_USE_ENV_PROXY=1`，`override.conf` 保留 `OOMPolicy=continue`）均由 MANIFEST 管理，已替代退役归档的 `hermes-gateway.service`。启动器位于 `local/bin/pi-telegram-daemon`，与全局 Pi Agent 配置隔离在 `~/.pi/telegram`。
+Pi Telegram 远程入口（`pi-telegram/`、`local/bin/pi-telegram-daemon` 与 `systemd/user/pi-telegram.service*`）已停用并封存至 [`archive/pi-telegram/`](archive/pi-telegram/)，不再随 `MANIFEST.tsv` 部署；本机残留托管文件可由迁移 `migrations/20261225160000-retire-pi-telegram.sh` 按哈希安全清理。

@@ -42,11 +42,18 @@ const { getGuardianService } = await loadMod("pi/extensions/codex-guardian/servi
 const { classifySandboxFailure, shouldPreflightAllowNet } = await loadMod(
 	"pi/extensions/shared/sandbox-policy.ts",
 );
-const { buildBwrapArgs, buildInteractiveStartArgv, buildSanitizedEnv, collectWorkspaceEnvFiles, loadSensitivePaths } = await loadMod(
+const {
+	buildBwrapArgs,
+	buildInteractiveStartArgv,
+	buildSanitizedEnv,
+	collectWorkspaceEnvFiles,
+	isStandaloneOfflineCtfrunCommand,
+	loadSensitivePaths,
+} = await loadMod(
 	"pi/extensions/shared/bwrap.ts",
 );
 
-// 1) Load real repo configs (local + telegram two-layer policy + state) and verify normalization
+// 1) Load real repo config (local two-layer policy + state) and verify normalization
 const localCfg = loadGuardianConfig({ agentDir: join(root, "pi") });
 assert.equal(localCfg.policy.kind, "managed");
 assert.equal(localCfg.reviewer, "auto");
@@ -74,11 +81,9 @@ const pushEval = evaluateExecPolicy("git push origin main", localCfg.rules, "san
 assert.equal(pushEval?.decision, "prompt", "git push still requires Guardian review");
 assert.ok(pushEval?.reason.includes("standalone single-command") && pushEval?.reason.includes("unsandboxed"), "git push prompt rule reason carries scoped unsandboxed hint");
 
-const tgCfg = loadGuardianConfig({ agentDir: join(root, "pi-telegram") });
+const tgCfg = loadGuardianConfig({ agentDir: join(root, "archive/pi-telegram/pi-telegram") });
 assert.equal(tgCfg.policy.kind, "managed");
-assert.equal(tgCfg.reviewer, "auto");
 assert.equal(tgCfg.profile, "telegram");
-assert.equal(tgCfg.thinkingLevel, "low");
 assert.equal(tgCfg.maxAutoApproveRisk, "low");
 
 // 1b) Thinking level capability clamping & Anthropic tool_choice safety
@@ -112,6 +117,11 @@ assert.ok(tgCfg.rules.length >= 8, "telegram policy rules loaded");
 assert.equal(evaluateExecPolicy("git fetch origin", localCfg.rules, "sandbox")?.decision, "allow-net");
 assert.equal(evaluateExecPolicy("git -C /tmp/repo fetch origin", localCfg.rules, "sandbox")?.decision, "allow-net");
 assert.equal(evaluateExecPolicy("npm view react version", localCfg.rules, "sandbox")?.decision, "allow-net");
+assert.equal(evaluateExecPolicy("npm audit", localCfg.rules, "sandbox")?.decision, "allow-net");
+assert.equal(evaluateExecPolicy("npm audit fix", localCfg.rules, "sandbox")?.decision, "prompt", "npm audit fix must require review");
+assert.equal(evaluateExecPolicy("npm audit --force", localCfg.rules, "sandbox")?.decision, "prompt", "npm audit --force must require review");
+assert.equal(evaluateExecPolicy("pnpm audit", localCfg.rules, "sandbox")?.decision, "allow-net");
+assert.equal(evaluateExecPolicy("pnpm audit --fix", localCfg.rules, "sandbox")?.decision, "prompt", "pnpm audit --fix must require review");
 // git fetch/pull/ls-remote helper-execution flags MUST be denied, not statically allowed
 assert.equal(evaluateExecPolicy("git fetch --upload-pack=sh origin", localCfg.rules, "sandbox")?.decision, "deny");
 assert.equal(evaluateExecPolicy("git fetch --upload-pack sh origin", localCfg.rules, "sandbox")?.decision, "deny");
@@ -413,6 +423,196 @@ assert.ok(!redactSecrets("curl -H 'Authorization: Bearer secretToken123456' http
 assert.ok(!redactSecrets("curl https://user:pass123@api.test/").includes("pass123"));
 const fakeGhToken = ["ghp", "1234567890abcdefghij1234567890abcdef"].join("_");
 assert.ok(!redactSecrets(fakeGhToken).includes("1234567890"));
+
+// Exercise the actual model payload with synthetic inputs only.
+{
+	const marker = "synthetic" + "Z".repeat(24);
+	const command = `printf 'Authorization: Bearer ${marker}'`;
+	let sent;
+	const engine = new GuardianEngine(localCfg, { writeAuditFile: false, complete: async (_model, context) => {
+		sent = context.messages[0].content[0].text;
+		return { content: [{ type: "toolCall", name: "report_guardian_assessment", arguments: pushAllow }] };
+	} });
+	await engine.review({ ...sampleReq, command, value: command,
+		justification: `DEMO_API_KEY="${marker}"`, sandboxError: `Cookie: session=${marker}`,
+		evidence: [{ label: "info", text: `Bearer ${marker}` }],
+	}, { ...fakeCtx, sessionManager: { ...fakeCtx.sessionManager,
+		getBranch: () => [{ type: "message", message: { role: "user", content: `test Bearer ${marker}` } }],
+	} });
+	assert.ok(command.includes(marker) && !sent.includes(marker));
+	assert.ok(sent.includes("Bearer [REDACTED]") && sent.includes("printf"));
+}
+
+// Only a local interactive caller with a direct confirmation UI may resolve a conflicting verdict.
+const tuiCtx = { ...fakeCtx, mode: "tui", hasUI: true, sessionManager: {
+	...fakeCtx.sessionManager, getBranch: () => [{ type: "message", message: { role: "user", content: "允许访问 https://example.com" } }],
+} };
+async function reviewConflict({ verdict = {}, ctx = {}, request = {}, config = {} } = {}) {
+	const engine = new GuardianEngine({ ...localCfg, ...config }, {
+		writeAuditFile: false,
+		complete: async () => ({ content: [{ type: "toolCall", name: "report_guardian_assessment",
+			arguments: { ...pushAllow, rationale: "test review", recommended_scope: "deny", ...verdict } }] }),
+	});
+	return (await engine.review({ ...sampleReq, ...request }, { ...tuiCtx, ...ctx })).outcome;
+}
+assert.equal(await reviewConflict(), "defer-to-user");
+assert.equal(await reviewConflict({ verdict: { risk_level: "low", risk_score: 20 } }), "defer-to-user");
+assert.equal(await reviewConflict({ verdict: { recommended_scope: "allow-net" } }), "allow-net");
+const compoundInstall = "install theme.json /opt/demo/theme.json && cmp theme.json /opt/demo/theme.json";
+const mediumAuth = { user_authorization: "medium", risk_score: 42 };
+for (const recommended_scope of ["deny", "allow"]) {
+	assert.equal(await reviewConflict({ request: { command: compoundInstall, value: compoundInstall },
+		verdict: { ...mediumAuth, recommended_scope } }), "defer-to-user", `medium/42 compound ${recommended_scope}`);
+}
+for (const source of ["sandbox-explicit", "sandbox-retry-net", "sandbox-retry-fs", "external-write"]) {
+	assert.equal(await reviewConflict({ request: { source }, verdict: mediumAuth }), "defer-to-user");
+}
+assert.equal(await reviewConflict({ verdict: { ...mediumAuth, risk_level: "low", risk_score: 25 } }), "defer-to-user");
+assert.equal(await reviewConflict({ verdict: { ...mediumAuth, recommended_scope: "allow-net" } }), "allow-net");
+assert.equal(await reviewConflict({ request: { command: "rm -rf /", value: "rm -rf /" }, verdict: mediumAuth }), "deny");
+const offlineReview = new GuardianEngine(localCfg, { writeAuditFile: false, complete: async () => { throw new Error("offline"); } });
+for (let i = 0; i < 4; i++) {
+	const failure = await offlineReview.review(sampleReq, tuiCtx);
+	assert.equal(failure.outcome, "defer-to-user");
+	assert.equal(failure.source, i === 3 ? "circuit-breaker" : "fail-closed");
+}
+assert.equal((await offlineReview.review(sampleReq, { ...tuiCtx, hasUI: false })).outcome, "deny");
+assert.equal((await offlineReview.review(sampleReq, tuiCtx, AbortSignal.abort())).outcome, "deny");
+const timeoutReview = new GuardianEngine({ ...localCfg, timeoutMs: 10 }, { writeAuditFile: false,
+	complete: async (_model, _ctx, opts) => new Promise((_, reject) => opts.signal.addEventListener("abort", () => reject(new Error("timeout")), { once: true })),
+});
+const timed = await timeoutReview.review(sampleReq, tuiCtx);
+assert.equal(timed.outcome, "defer-to-user");
+assert.match(timed.rationale, /超时/);
+const invalidReview = new GuardianEngine(localCfg, { writeAuditFile: false, complete: async () => ({ content: [] }) });
+assert.equal((await invalidReview.review(sampleReq, tuiCtx)).outcome, "defer-to-user");
+for (const scenario of [
+	{ ctx: { hasUI: false } }, { ctx: { mode: "rpc" } }, { ctx: { sessionManager: undefined } },
+	{ request: { forwarded: true } }, { request: { source: "permission-system" } },
+	{ config: { profile: "telegram" } }, { config: { maxAutoApproveRisk: "low" } },
+	{ verdict: { user_authorization: "low" } }, { verdict: { user_authorization: "none" } },
+	{ verdict: { ...mediumAuth, risk_score: 56 } }, { verdict: { risk_score: 60 } },
+	{ verdict: { risk_level: "high", risk_score: 70 } }, { verdict: { risk_level: "critical", risk_score: 90 } },
+]) assert.equal(await reviewConflict(scenario), "deny", JSON.stringify(scenario));
+
+assert.equal(offlineReview.getStats().modelCalls, 3, "breaker and cancellation cost no calls");
+assert.equal(offlineReview.getStats().modelFailures, 3);
+assert.equal(offlineReview.getStats().afterModelDeferred, 3);
+assert.equal(invalidReview.getStats().modelFailures, 1);
+{
+	let calls = 0;
+	const engine = new GuardianEngine(localCfg, { writeAuditFile: false, complete: async () => {
+		calls++;
+		await new Promise(resolve => setImmediate(resolve));
+		return { usage: { input: 19, output: 4, cacheRead: 13, cacheWrite: 2 }, content: [
+			{ type: "toolCall", name: "report_guardian_assessment", arguments: { ...pushAllow, recommended_scope: "allow-net" } },
+		] };
+	} });
+	const ctx = { ...tuiCtx, sessionManager: { ...tuiCtx.sessionManager, getLeafId: () => "branch-a" } };
+	const req = { ...sampleReq, requestId: "same" };
+	const results = await Promise.all([engine.review(req, ctx), engine.review({ ...req }, ctx)]);
+	assert.equal(calls, 1);
+	assert.deepEqual(results.map(r => r.outcome), ["allow-net", "allow-net"]);
+	const s = engine.getStats();
+	assert.deepEqual([s.merged, s.modelCalls, s.usageReports, s.inputTokens, s.outputTokens, s.cacheRead, s.cacheWrite], [1,1,1,19,4,13,2]);
+	await Promise.all([engine.review(req, ctx), engine.review({ ...req, cwd: "/tmp/other" }, ctx),
+		engine.review({ ...req, requestId: "other" }, ctx), engine.review(req, ctx, new AbortController().signal),
+		engine.review(req, { ...ctx, sessionManager: { ...ctx.sessionManager, getLeafId: () => "branch-b" } })]);
+	assert.equal(calls, 6, "completed, changed or independently cancellable requests are reviewed separately");
+	const stale = engine.review(req, ctx);
+	engine.resetSession();
+	assert.equal((await stale).outcome, "deny");
+	assert.equal(engine.getStats().modelCalls, 0);
+	assert.equal(engine.getStats().recent.length, 0);
+}
+{
+	let clock = 100;
+	const engine = new GuardianEngine(localCfg, { now: () => clock, writeAuditFile: false, complete: async () => ({
+		content: [{ type: "toolCall", name: "report_guardian_assessment", arguments: {
+			...pushAllow, risk_level: "high", risk_score: 75, recommended_scope: "deny",
+		} }],
+	}) });
+	assert.equal((await engine.review(sampleReq, tuiCtx)).outcome, "deny");
+	assert.equal((await engine.review({ ...sampleReq, requestId: "again" }, tuiCtx)).source, "static");
+	assert.equal(engine.getStats().modelCalls, 1);
+	assert.equal(engine.getStats().repeatedDenials, 1);
+	clock += 31_000;
+	assert.equal((await engine.review(sampleReq, tuiCtx)).source, "guardian-llm");
+	engine.endTurn();
+	assert.equal((await engine.review(sampleReq, tuiCtx)).source, "guardian-llm");
+	assert.equal((await engine.review({ ...sampleReq, cwd: "/tmp/other" }, tuiCtx)).source, "guardian-llm");
+}
+// 6b) Session-scoped grants from explicit human confirmations (conversation lifetime)
+{
+	let calls = 0;
+	const engine = new GuardianEngine(localCfg, { writeAuditFile: false, complete: async () => {
+		calls++;
+		return { content: [{ type: "toolCall", name: "report_guardian_assessment", arguments: pushAllow }] };
+	} });
+	const req = { ...sampleReq, command: "curl https://example.com", value: "curl https://example.com" };
+	engine.recordSessionCommandGrant(req.command, req.cwd, "allow-net");
+	const reusedNet = await engine.review(req, fakeCtx);
+	assert.equal(reusedNet.outcome, "allow-net");
+	assert.equal(reusedNet.source, "session-grant");
+	assert.equal(calls, 0, "session command grant skips paid review");
+	assert.equal(engine.getStats().reused, 1);
+	assert.equal(
+		(await engine.review({ ...req, cwd: "/tmp/other" }, fakeCtx)).source,
+		"guardian-llm",
+		"session command grant is scoped to cwd",
+	);
+	assert.equal(calls, 1);
+	const fsReq = { ...req, source: "sandbox-retry-fs" };
+	assert.equal(
+		(await engine.review(fsReq, fakeCtx)).source,
+		"guardian-llm",
+		"network-only grant cannot satisfy a filesystem retry",
+	);
+	assert.equal(calls, 2);
+	engine.recordSessionCommandGrant(req.command, req.cwd, "allow");
+	assert.equal((await engine.review(fsReq, fakeCtx)).outcome, "allow", "upgraded grant can satisfy filesystem retry");
+	assert.equal(calls, 2);
+	const pathReq = (value) => ({ ...sampleReq, source: "external-write", surface: "external_directory_write",
+		toolName: "write", command: undefined, value });
+	engine.recordSessionPathGrant("/tmp/out/one.txt", false);
+	const exactHit = await engine.review(pathReq("/tmp/out/one.txt"), fakeCtx);
+	assert.equal(exactHit.outcome, "allow");
+	assert.equal(exactHit.source, "session-grant");
+	await engine.review(pathReq("/tmp/out/two.txt"), fakeCtx);
+	assert.equal(calls, 3, "exact path grant only covers that path");
+	engine.recordSessionPathGrant("/tmp/out", true);
+	assert.equal((await engine.review(pathReq("/tmp/out/sub/three.txt"), fakeCtx)).source, "session-grant",
+		"recursive directory grant covers nested paths");
+	engine.setConfig({ ...localCfg, reviewer: "user" });
+	assert.equal((await engine.review(req, fakeCtx)).source, "session-grant", "session grant survives a reviewer mode toggle");
+	engine.resetSession();
+	assert.equal(engine.getStats().reused, 0);
+	assert.equal((await engine.review(req, fakeCtx)).source, "mode-user", "resetSession clears session grants");
+}
+
+// 6c) Policy faults clear grants and reject new grants until recovery
+{
+	let calls = 0;
+	const engine = new GuardianEngine(localCfg, { writeAuditFile: false, complete: async () => {
+		calls++;
+		return { content: [{ type: "toolCall", name: "report_guardian_assessment", arguments: pushAllow }] };
+	} });
+	const req = { ...sampleReq, command: "printf pre-fault", value: "printf pre-fault" };
+	engine.recordSessionCommandGrant(req.command, req.cwd, "allow-net");
+	assert.equal((await engine.review(req, fakeCtx)).source, "session-grant");
+	const faultConfig = { ...localCfg, policy: { kind: "fault", failure: "missing", reason: "test policy fault" } };
+	engine.setConfig(faultConfig);
+	engine.recordSessionCommandGrant("printf during-fault", req.cwd, "allow");
+	engine.recordSessionPathGrant("/tmp/during-fault.txt", false);
+	engine.setConfig({ ...localCfg });
+	assert.notEqual((await engine.review(req, fakeCtx)).source, "session-grant", "policy fault clears existing grants");
+	assert.equal(engine.hasSessionPathGrant("/tmp/during-fault.txt"), false,
+		"grants cannot be recorded while policy is in fault");
+	const duringFault = { ...req, command: "printf during-fault", value: "printf during-fault" };
+	assert.equal((await engine.review(duringFault, fakeCtx)).source, "guardian-llm",
+		"fault-window grant does not survive recovery");
+	assert.ok(calls >= 1);
+}
 
 const auditTmp = mkdtempSync(join(tmpdir(), "codex-guardian-audit-"));
 try {
@@ -777,6 +977,12 @@ try {
 					comp.handleInput("j");
 					comp.handleInput("\r");
 					assert.equal(panelEngine.getConfig().thinkingLevel, "high", "Enter cycles deepseek thinking low -> high");
+					for (let n = 0; n < 3; n++) comp.handleInput("j");
+					comp.handleInput("\r");
+					assert.ok(comp.render(80).some(line => line.includes("AI 调用 0")));
+					assert.ok(comp.render(52).some(line => line.includes("暂无回报")));
+					comp.handleInput("\x1b");
+					assert.ok(comp.render(80).some(line => line.includes("审批统计")));
 					// Close panel with Esc
 					comp.handleInput("\x1b");
 					assert.equal(closed, true);
@@ -877,6 +1083,15 @@ try {
 	assert.equal(getGuardianService(undefined), undefined, "no undefined-session fallback");
 	assert.ok(registeredAuths.has("sess-wire:codex-guardian"), "codex-guardian registered on active session");
 
+	// Service exposes session-scoped command grants reused without a model call.
+	const grantRequest = { ...sampleReq, cwd: root, command: "printf grant-ok", value: "printf grant-ok" };
+	service.recordSessionCommandGrant(grantRequest.command, grantRequest.cwd, "allow-net");
+	const grantDecision = await service.review(grantRequest, wireCtx);
+	assert.equal(grantDecision.outcome, "allow-net");
+	assert.equal(grantDecision.source, "session-grant");
+	assert.equal(completedReviews, 0, "service session command grant bypasses model");
+	assert.equal(service.getStats().reused, 1);
+
 	// permissions:ready for a different session MUST NOT cross-register
 	eventHandlers.get("permissions:ready")({ sessionId: "other-sess" });
 	assert.equal(registeredAuths.has("other-sess:codex-guardian"), false, "does not register on unrelated session");
@@ -920,6 +1135,87 @@ try {
 	assert.equal(blockedExternalFailClosed?.block, true, "external write invokes Guardian and fails closed on mock complete error");
 	assert.ok(blockedExternalFailClosed.reason.includes("[codex-guardian]"));
 	assert.equal(completedReviews, 1, "healthy policy invokes the mock review model");
+
+	// Run the real external write handler with a simulated TUI. No write is executed.
+	let confirmations = 0;
+	const confirmCtx = { ...wireCtx, mode: "tui", modelRegistry: { ...wireCtx.modelRegistry,
+		complete: async () => ({ content: [{ type: "toolCall", name: "report_guardian_assessment",
+			arguments: { ...pushAllow, ...mediumAuth, recommended_scope: "deny", rationale: "check destination" } }] }),
+	}, ui: { ...wireCtx.ui, theme: { fg: (_, value) => value } } };
+	for (const choice of [undefined, "Deny", "Allow once", undefined]) {
+		confirmCtx.ui.select = async (title, options) => {
+			confirmations++;
+			assert.match(title, /medium\/42.*授权 medium/);
+			assert.ok(title.includes("check destination") && title.includes("/opt/demo/theme.json"));
+			assert.ok(options.includes("Allow once"));
+			return choice;
+		};
+		const result = await toolCallFn({ type: "tool_call", toolCallId: "confirm", toolName: "edit",
+			input: { path: "/opt/demo/theme.json" } }, confirmCtx);
+		assert.equal(Boolean(result?.block), choice !== "Allow once");
+	}
+	assert.equal(confirmations, 4, "allow once never persists");
+	assert.equal(service.getStats().prompts, 4);
+	{
+		let direct = 0;
+		const exactCtx = { ...confirmCtx, ui: { ...confirmCtx.ui, select: async (_title, options) => {
+			direct++;
+			return direct === 1 ? options.find(v => v.startsWith("Allow identical")) : "Deny";
+		} } };
+		const write = { type: "tool_call", toolCallId: "turn-grant", toolName: "write", input: { path: "/opt/demo/test.txt", content: "one" } };
+		assert.equal(await toolCallFn(write, exactCtx), undefined);
+		assert.equal(await toolCallFn({ ...write, toolCallId: "repeat" }, exactCtx), undefined);
+		assert.equal(direct, 1);
+		assert.equal(service.getStats().reused, 2, "exact turn grant reuse adds to the earlier session grant reuse");
+		assert.equal((await toolCallFn({ ...write, input: { ...write.input, content: "two" } }, exactCtx))?.block, true);
+		assert.equal((await toolCallFn({ ...write, input: { ...write.input, path: "/opt/demo/other.txt" } }, exactCtx))?.block, true);
+		service.setMode("user");
+		assert.equal((await toolCallFn(write, exactCtx))?.block, true, "a new mode invalidates an exact grant");
+		service.setMode("auto");
+		direct = 0;
+		assert.equal(await toolCallFn(write, exactCtx), undefined);
+		handlers.get("input")({ text: "new task" }, exactCtx);
+		assert.equal((await toolCallFn(write, exactCtx))?.block, true);
+	}
+	{
+		let filePrompts = 0;
+		const fileCtx = { ...confirmCtx, ui: { ...confirmCtx.ui, select: async (_title, options) => {
+			filePrompts++;
+			assert.ok(options.includes("Always allow writes to this file in this conversation"));
+			return "Always allow writes to this file in this conversation";
+		} } };
+		const write = { type: "tool_call", toolCallId: "file-grant", toolName: "write",
+			input: { path: "/opt/demo/persist.txt", content: "one" } };
+		assert.equal(await toolCallFn(write, fileCtx), undefined);
+		handlers.get("input")({ text: "next turn" }, fileCtx);
+		assert.equal(await toolCallFn({ ...write, toolCallId: "file-grant-2",
+			input: { path: "/opt/demo/persist.txt", content: "two" } }, fileCtx), undefined,
+			"session file grant covers later writes across turns and content changes");
+		assert.equal(filePrompts, 1, "session file grant reuses without another prompt");
+	}
+	{
+		let cost = 0;
+		const checkCtx = { ...confirmCtx, modelRegistry: { ...confirmCtx.modelRegistry, complete: async () => {
+			cost++;
+			return { content: [{ type: "toolCall", name: "report_guardian_assessment", arguments: pushAllow }] };
+		} } };
+		handlers.get("session_start")({}, checkCtx);
+		const ask = { requestId: "path-check", source: "tool_call", agentName: null, toolName: "read",
+			accessIntent: { surface: "path_read" }, payload: { request: { toolName: "read", value: "/opt/demo/theme.json" } } };
+		const auth = (patch) => authFn({ ...ask, ...patch }, {}, { review() {}, debug() {} });
+		assert.equal((await auth({})).kind, "defer");
+		assert.equal((await auth({ accessIntent: { surface: "external_directory_read" } })).kind, "defer");
+		assert.equal(cost, 0, "unlicensed path requests skip paid review");
+		assert.equal(service.getStats().delegated, 2);
+		assert.equal((await auth({ accessIntent: { surface: "external_directory", delegationLicense: "nothing-on-disk" } })).kind, "allow");
+		await auth({ accessIntent: undefined });
+		await auth({ toolName: "exec_command", command: "printf ok" });
+		await auth({ forwarding: { requesterAgentName: "worker" } });
+		assert.equal(cost, 4, "licensed, ambiguous, shell and forwarded requests retain review");
+		assert.equal((await auth({ toolName: "bash", command: "rm -rf /", payload: { request: { toolName: "bash" } } })).kind, "deny");
+		assert.equal(cost, 4);
+		handlers.get("session_start")({}, wireCtx);
+	}
 
 	const guardianCommand = commands.get("guardian").handler;
 	const configuredSpec = `${service.getConfig().provider}/${service.getConfig().model}`;
@@ -983,7 +1279,6 @@ try {
 		.map((line) => line.split("\t")).filter(([src]) => src === markerSource).map(([, dst]) => dst);
 	assert.deepEqual(manifestTargets, [
 		"~/.pi/agent/extensions/.codex-guardian-managed",
-		"~/.pi/telegram/extensions/.codex-guardian-managed",
 	]);
 	mkdirSync(join(wireAgentDir, "extensions"));
 	writeFileSync(join(wireAgentDir, "extensions", ".codex-guardian-managed"), readFileSync(join(root, markerSource)));
@@ -1064,11 +1359,38 @@ try {
 	assert.equal(assessExternalWriteTarget("~/.pi/agent/auth.json", fakeCwd, opts).hardDenied, true);
 	assert.equal(assessExternalWriteTarget("~/.pi/agent/extensions/evil.ts", fakeCwd, opts).hardDenied, true);
 	assert.equal(assessExternalWriteTarget("~/.pi/agent/AGENTS.md", fakeCwd, opts).hardDenied, true);
+	assert.equal(assessExternalWriteTarget("~/.pi/agent/mcp-adapter.json", fakeCwd, opts).hardDenied, true);
+	assert.equal(assessExternalWriteTarget("~/.pi/agent/models.json", fakeCwd, opts).hardDenied, true);
+	assert.equal(assessExternalWriteTarget("~/.pi/agent/context-sync.py", fakeCwd, opts).hardDenied, true);
+	assert.equal(assessExternalWriteTarget("~/.pi/agent/dual-memory.json", fakeCwd, opts).hardDenied, true);
+	assert.equal(assessExternalWriteTarget("~/.pi/agent/prompts/pwn.md", fakeCwd, opts).hardDenied, true);
+
+	// Git worktree `.git` pointer file must be protected by external-write gate
+	const wtDir = join(fakeHome, "wt");
+	mkdirSync(wtDir, { recursive: true });
+	writeFileSync(join(wtDir, ".git"), "gitdir: ../work/.git/worktrees/wt\n");
+	assert.equal(assessExternalWriteTarget(".git", wtDir, opts).needsReview, true, "worktree .git pointer file requires review");
 } finally {
 	rmSync(extWriteTmp, { recursive: true, force: true });
 }
 
-// 9) Shared bwrap helper, recursive .env masking, interactive_shell sandboxing, and sensitive-path consistency
+// 9) Shared bwrap helper, offline ctfrun parser hardening, worktree .git protection, and sensitive-path consistency
+assert.equal(isStandaloneOfflineCtfrunCommand("ctfrun ./chall"), true);
+assert.equal(isStandaloneOfflineCtfrunCommand("ctfdbg -q -p 9"), true);
+assert.equal(isStandaloneOfflineCtfrunCommand("ctfdbg demo -ex 'x/10gx $rsp'"), true, "single-quoted GDB register allowed");
+assert.equal(isStandaloneOfflineCtfrunCommand("ctfrun ./chall -n"), true, "flag after target belongs to sample");
+assert.equal(isStandaloneOfflineCtfrunCommand("ctfrun --help\nid"), false, "newline injection blocked");
+assert.equal(isStandaloneOfflineCtfrunCommand("ctfrun ./a\ncat ~/.ssh/id_rsa"), false, "multi-line injection blocked");
+assert.equal(isStandaloneOfflineCtfrunCommand("ctfrun '-n' ./chall"), false, "single-quoted -n blocked");
+assert.equal(isStandaloneOfflineCtfrunCommand('ctfrun "--net" ./chall'), false, "double-quoted --net blocked");
+assert.equal(isStandaloneOfflineCtfrunCommand("ctfrun \\-n ./chall"), false, "escaped -n blocked");
+assert.equal(isStandaloneOfflineCtfrunCommand("ctfrun ./a < ~/.ssh/id_rsa"), false, "host-side stdin redirection blocked");
+assert.equal(isStandaloneOfflineCtfrunCommand("ctfrun $NET_FLAG ./chall"), false, "shell variable expansion blocked");
+assert.equal(isStandaloneOfflineCtfrunCommand('ctfrun "$NET_FLAG" ./chall'), false, "double-quoted variable expansion blocked");
+assert.equal(isStandaloneOfflineCtfrunCommand("ctfrun ./a; id"), false, "command chaining blocked");
+assert.equal(isStandaloneOfflineCtfrunCommand("ctfrun $(id)"), false, "command substitution blocked");
+assert.equal(isStandaloneOfflineCtfrunCommand("FOO=1 ctfrun ./a"), false, "inline env assignment blocked");
+
 const envTmp = mkdtempSync(join(tmpdir(), "codex-bwrap-env-"));
 try {
 	mkdirSync(join(envTmp, "apps", "api"), { recursive: true });
@@ -1077,6 +1399,20 @@ try {
 	writeFileSync(join(envTmp, "apps", "api", ".env.local"), "SECRET=2\n");
 	writeFileSync(join(envTmp, "apps", "api", ".env.example"), "PUBLIC=1\n");
 	writeFileSync(join(envTmp, ".git", ".env"), "IGNORED=1\n");
+
+	const wtTmp = join(envTmp, "wt-sub");
+	mkdirSync(wtTmp, { recursive: true });
+	writeFileSync(join(wtTmp, ".git"), `gitdir: ${join(envTmp, ".git")}\n`);
+	const wtArgs = buildBwrapArgs(wtTmp, false);
+	const wtDotGit = join(wtTmp, ".git");
+	let foundRoDotGit = false;
+	for (let i = 0; i + 2 < wtArgs.length; i += 1) {
+		if (wtArgs[i] === "--ro-bind" && wtArgs[i + 1] === wtDotGit && wtArgs[i + 2] === wtDotGit) {
+			foundRoDotGit = true;
+			break;
+		}
+	}
+	assert.equal(foundRoDotGit, true, "worktree .git pointer file is --ro-bind protected in bwrap");
 
 	const foundEnv = collectWorkspaceEnvFiles(envTmp);
 	assert.ok(foundEnv.includes(join(envTmp, ".env")), "root .env masked");
@@ -1117,7 +1453,6 @@ assert.ok(sensitive.secretFiles.includes(".pi/agent/codex-guardian.policy.json")
 
 for (const relCfg of [
 	"pi/extensions/pi-permission-system/config.json",
-	"pi-telegram/extensions/pi-permission-system/config.json",
 	"pi/templates/ctf-permission-config.json",
 ]) {
 	const cfg = JSON.parse(readFileSync(join(root, relCfg), "utf8"));
@@ -1192,12 +1527,9 @@ assert.equal(
 );
 const ctfPerm = JSON.parse(readFileSync(join(root, "pi/templates/ctf-permission-config.json"), "utf8"));
 assert.equal(ctfPerm.permission.interactive_shell, "ask", "CTF template asks on interactive_shell");
-
-const tgPerm = JSON.parse(readFileSync(join(root, "pi-telegram/extensions/pi-permission-system/config.json"), "utf8"));
-assert.equal(tgPerm.permission.bash["rg *--pre*"], "deny", "telegram permission-system blocks rg --pre");
-assert.equal(tgPerm.permission.bash["git log *--output*"], "deny", "telegram permission-system blocks git log --output");
-assert.equal(tgPerm.permission.bash["git diff *--output*"], "deny", "telegram permission-system blocks git diff --output");
-assert.equal(tgPerm.permission.bash["git show *--output*"], "deny", "telegram permission-system blocks git show --output");
+assert.equal(ctfPerm.permission.bash["ldd *"], undefined, "CTF template does not allow bare ldd");
+assert.equal(ctfPerm.permission.bash["git push --force*"], "deny", "CTF template denies force push");
+assert.equal(ctfPerm.permission.bash["git reset --hard*"], "deny", "CTF template denies hard reset");
 
 const repoSettings = JSON.parse(readFileSync(join(root, "pi/settings.json"), "utf8"));
 const enabledModels = new Set(repoSettings.enabledModels ?? []);
@@ -1228,6 +1560,7 @@ for (const relAgent of ["pi/agents/Explore.md", "pi/agents/reviewer.md"]) {
 	assert.ok(/^\s+"find \*-exec\*":\s*deny$/m.test(raw), `${relAgent} blocks find -exec`);
 	assert.ok(/^\s+"find \*-delete\*":\s*deny$/m.test(raw), `${relAgent} blocks find -delete`);
 	assert.ok(!/"fd \*":\s*allow/m.test(raw), `${relAgent} does not allow fd (bundled -x/-X bypass)`);
+	assert.ok(!/"ldd \*":\s*allow/m.test(raw), `${relAgent} does not allow bare ldd (PT_INTERP execution risk)`);
 	assert.ok(!/"git branch -a\*":\s*allow/m.test(raw), `${relAgent} does not allow wildcard git branch -a*`);
 }
 
@@ -1276,6 +1609,76 @@ assert.ok(res.extensions[1].tools.has("bash"));
 assert.ok(res.extensions[1].commands.has("sandbox"));
 assert.ok(res.extensions[2].tools.has("interactive_shell"));
 assert.ok(res.extensions[2].commands.has("shells"));
+
+// Exercise the native Bash entry point with a local model fixture and a harmless printf.
+const { detectBwrapPath } = await import(`${root}/pi/extensions/shared/bwrap.ts`);
+if (detectBwrapPath()) {
+	const { GuardianEngine } = await import(`${root}/pi/extensions/codex-guardian/engine.ts`);
+	const { loadGuardianConfig } = await import(`${root}/pi/extensions/codex-guardian/config.ts`);
+	const { publishGuardianService, SESSION_ALLOW_COMMAND_UNSANDBOXED_LABEL } = await import(`${root}/pi/extensions/codex-guardian/service.ts`);
+	const engine = new GuardianEngine(loadGuardianConfig({ agentDir: `${root}/pi` }), {
+		writeAuditFile: false,
+		complete: async () => ({ content: [{ type: "toolCall", name: "report_guardian_assessment", arguments: {
+			risk_level: "medium", risk_score: 42, user_authorization: "medium",
+			recommended_scope: "deny", rationale: "integration check",
+		} }] }),
+	});
+	publishGuardianService("smoke-test", engine);
+	const bash = res.extensions[1].tools.get("bash").definition;
+	const marker = "demo" + "Y".repeat(25);
+	let choice, asked = 0, reloadOnPrompt = false;
+	const ctx = {
+		mode: "tui", hasUI: true, cwd: root, model: { id: "fixture", provider: "fixture" },
+		modelRegistry: { find: () => undefined },
+		sessionManager: {
+			getSessionId: () => "smoke-test", getSessionFile: () => undefined, getLeafId: () => "branch",
+			getBranch: () => [{ type: "message", message: { role: "user", content: "test printf" } }],
+		},
+		ui: { select: async (title) => {
+			asked++;
+			assert.ok(!title.includes(marker));
+			assert.ok(title.includes("medium/42") && title.includes("tail-marker"));
+			if (reloadOnPrompt) {
+				reloadOnPrompt = false;
+				engine.setConfig({ ...engine.getConfig() });
+			}
+			return choice;
+		} },
+	};
+	const commandFor = (label) => `printf '${label}' # ${"z".repeat(100)} tail-marker`;
+	const run = (command = commandFor("test-ok")) => bash.execute(`smoke-${asked}`, {
+		command,
+		unsandboxed: true, justification: `demo Bearer ${marker}`, timeout: 3,
+	}, new AbortController().signal, undefined, ctx);
+	for (choice of [undefined, "Deny", "invalid"]) await assert.rejects(run(), /User denied/);
+	choice = "Allow once (unsandboxed)";
+	assert.match((await run()).content[0].text, /test-ok/);
+	choice = undefined;
+	await assert.rejects(run(), /User denied/);
+	assert.equal(asked, 5);
+	assert.equal(engine.getStats().prompts, 5);
+	// "Always allow" remembers the command for this conversation without prompting or reviewing again.
+	choice = SESSION_ALLOW_COMMAND_UNSANDBOXED_LABEL;
+	assert.match((await run()).content[0].text, /test-ok/);
+	assert.equal(asked, 6);
+	choice = undefined;
+	assert.match((await run()).content[0].text, /test-ok/);
+	assert.equal(asked, 6);
+	assert.equal(engine.getStats().prompts, 6);
+	assert.equal(engine.getStats().reused, 1);
+	// A config reload while the confirmation is open invalidates the choice and persists no grant.
+	const staleCommand = commandFor("stale-ok");
+	reloadOnPrompt = true;
+	choice = "Allow once (unsandboxed)";
+	await assert.rejects(run(staleCommand), /User denied/);
+	assert.equal(asked, 7);
+	choice = SESSION_ALLOW_COMMAND_UNSANDBOXED_LABEL;
+	assert.match((await run(staleCommand)).content[0].text, /stale-ok/);
+	assert.equal(asked, 8, "stale confirmation did not persist a session grant");
+	choice = undefined;
+	assert.match((await run(staleCommand)).content[0].text, /stale-ok/);
+	assert.equal(asked, 8);
+}
 JS
   pass 'Pi 原生 jiti 扩展加载零错误（codex-guardian + codex-sandbox + tmux-shell）'
 else

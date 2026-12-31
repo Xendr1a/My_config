@@ -3,6 +3,7 @@
 local M = {}
 
 local LAYOUT_ORDER = { "scrolling", "dwindle", "master", "monocle" }
+local FULLSCREEN = 2
 local workspace_layouts = {}
 
 -- Touchpad swipe thresholds (calibrated for elan0676 touchpad, sensitivity = 0.5)
@@ -178,6 +179,26 @@ function M.setup(monitors, rules)
         end
     end
 
+    local function focus_fullscreen_pair(win, forward)
+        local workspace = win.workspace
+        local fullscreen = workspace and workspace.fullscreen_window
+        if not fullscreen or (fullscreen.fullscreen or 0) < FULLSCREEN then
+            return false
+        end
+
+        if win.address == fullscreen.address then
+            -- Native cycling can focus floats covered by a fullscreen window.
+            hl.dispatch(hl.dsp.window.cycle_next({ next = forward, floating = true }))
+            local focused = current_after(win.address)
+            raise_if_floating(focused)
+            return focused ~= nil
+        elseif win.floating then
+            hl.dispatch(hl.dsp.focus({ window = fullscreen }))
+            return current_after(win.address) ~= nil
+        end
+        return false
+    end
+
     -- Cycle focus to the opposite window state (tiled <-> floating) on the
     -- current workspace; returns nil when there is no candidate.
     local function cycle_state(win, forward)
@@ -200,6 +221,12 @@ function M.setup(monitors, rules)
             return
         end
 
+        local forward = dir == "r" or dir == "d"
+        local fullscreen = (win.fullscreen or 0) >= FULLSCREEN
+        if fullscreen and focus_fullscreen_pair(win, forward) then
+            return
+        end
+
         local horizontal = dir == "l" or dir == "r"
         local scrolling_tiled = active_layout() == "scrolling" and not win.floating and horizontal
 
@@ -218,12 +245,9 @@ function M.setup(monitors, rules)
             end
         end
 
-        -- FSMODE_FULLSCREEN = 2: direction keys must not escape fullscreen.
-        if win.fullscreen == 2 then
+        if fullscreen or focus_fullscreen_pair(win, forward) then
             return
         end
-
-        local forward = dir == "r" or dir == "d"
 
         -- Centered/overlapping floating windows can miss geometry focus;
         -- try cycling same-state floating windows first before crossing to tiled.
@@ -390,6 +414,34 @@ function M.setup(monitors, rules)
     hl.bind(mod .. " + F", hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }), { description = "Toggle Maximize" })
     hl.bind(mod .. " + SHIFT + F", hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }), { description = "Toggle Fullscreen" })
     hl.bind(mod .. " + CTRL + F", layout_bind({ scrolling = hl.dsp.layout("fit expand") }), { description = "Expand Column to Available Width" })
+    hl.bind("ALT + SHIFT + F", layout_bind({
+        scrolling = function()
+            local win = hl.get_active_window()
+            if not win or win.pinned then
+                return
+            end
+
+            local internal = win.fullscreen or 0
+            local client = win.fullscreen_client or 0
+            local was_client_only = internal == 0 and client == FULLSCREEN and not win.floating
+            if internal ~= 0 or client ~= 0 then
+                hl.dispatch(hl.dsp.window.fullscreen_state({ window = win, internal = 0, client = 0, action = "set" }))
+            end
+            if was_client_only then
+                return
+            end
+            if win.floating then
+                hl.dispatch(hl.dsp.window.float({ window = win, action = "disable" }))
+            end
+
+            local active = hl.get_active_window()
+            if active and active.address == win.address and not active.floating and (active.fullscreen or 0) == 0 then
+                hl.dispatch(hl.dsp.layout("fit expand"))
+                -- Keep the client in fullscreen while the compositor treats it as a tiled window.
+                hl.dispatch(hl.dsp.window.fullscreen_state({ window = active, internal = 0, client = FULLSCREEN, action = "set" }))
+            end
+        end,
+    }), { description = "Toggle Fullscreen View for Use with Floating Windows" })
 
     -- Center floating window (work area) or center active column in scrolling layout
     hl.bind(mod .. " + C", function()
@@ -433,10 +485,10 @@ function M.setup(monitors, rules)
     end, { description = "Toggle New Windows Default Floating / Tiled" })
     hl.bind(mod .. " + SHIFT + V", function()
         local win = hl.get_active_window()
-        if win then
+        if win and not focus_fullscreen_pair(win, true) then
             cycle_state(win, true)
         end
-    end, { description = "Switch Focus Between Floating and Tiled" })
+    end, { description = "Switch Focus Between Fullscreen or Tiled and Floating" })
 
     -- Tabbed window groups
     hl.bind(mod .. " + W", hl.dsp.group.toggle(), { description = "Toggle Window Group (Tabbed)" })
