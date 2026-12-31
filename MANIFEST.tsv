@@ -116,8 +116,13 @@ local/bin/hmcl-bin	~/.local/bin/hmcl-bin	user	HMCL 的 java/xwayland 包装
 local/bin/mailsend	~/.local/bin/mailsend	user	命令行发信：复用 Thunderbird 凭据（password / Gmail XOAUTH2），不落明文密码
 local/bin/mycfg-desktop	~/.local/bin/mycfg-desktop	user	桌面管理命令入口（Hyprland 显示档位、Portal 只读检查、默认应用与维护）
 local/lib/mycfg-desktop/	~/.local/lib/mycfg-desktop/	user	Hyprland 显示档位、Portal 检查、默认应用与维护检查实现	mirror
+local/bin/mycfg-display	~/.local/bin/mycfg-display	user	Niri 多显示器管理：布局档位、输出控制、热插拔与 outputs.kdl 持久化
+local/lib/mycfg-display/	~/.local/lib/mycfg-display/	user	Niri 多显示器管理实现（IPC 后端、布局档位、KDL 校验回滚、热插拔守护）	mirror
+local/share/mycfg-display/profiles.json	~/.config/mycfg-display/profiles.json	user	Niri 布局档位与热插拔策略（用户可编辑，已有保留）	state
 micmute-led/micmute-led-sync.sh	~/.local/bin/micmute-led-sync.sh	user	麦克风静音 LED 同步脚本
 micmute-led/micmute-led-sync.service	~/.config/systemd/user/micmute-led-sync.service	user	对应 user 服务
+niri/display-keys.kdl	~/.config/niri/display-keys.kdl	user	Niri 显示器布局快捷键（读取 include 合并进 config.kdl）
+systemd/user/mycfg-display.service	~/.config/systemd/user/mycfg-display.service	user	Niri 外接屏热插拔自动切换布局守护
 micmute-led/90-micmute-led.rules	/etc/udev/rules.d/90-micmute-led.rules	root	LED 文件权限
 system-files/etc/greetd/config.toml	/etc/greetd/config.toml	root	登录器（greetd + noctalia-greeter）
 system-files/etc/environment	/etc/environment	root	输入法环境变量

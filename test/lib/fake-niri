@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""Minimal fake `niri` CLI for mycfg-display tests.
+
+State file: $FAKE_NIRI_STATE. Mimics niri 26.12 quirks observed on real IPC:
+- `msg output ... off` on the last enabled output exits 0 but does nothing.
+- `msg output ... mode <unsupported>` exits 0 but does nothing.
+"""
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+TRANSFORM_JSON = {
+    "normal": "Normal", "90": "_90", "180": "_180", "270": "_270",
+    "flipped": "Flipped", "flipped-90": "Flipped90",
+    "flipped-180": "Flipped180", "flipped-270": "Flipped270",
+}
+
+
+def state_path():
+    return Path(os.environ["FAKE_NIRI_STATE"])
+
+
+def load():
+    return json.loads(state_path().read_text(encoding="utf-8"))
+
+
+def save(data):
+    path = state_path()
+    fd, name = tempfile.mkstemp(dir=path.parent)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, indent=2)
+    os.replace(name, path)
+
+
+def enabled(item):
+    return item.get("current_mode") is not None
+
+
+def logical(data, item):
+    modes = item["modes"]
+    mode = modes[item["current_mode"]]
+    scale = item.get("scale", 1.0)
+    width = int(mode["width"] / scale)
+    height = int(mode["height"] / scale)
+    if item.get("transform", "normal") in ("90", "270", "flipped-90", "flipped-270"):
+        width, height = height, width
+    return {
+        "x": item.get("x", 0), "y": item.get("y", 0),
+        "width": width, "height": height,
+        "scale": scale, "transform": TRANSFORM_JSON.get(item.get("transform", "normal"), "Normal"),
+    }
+
+
+def outputs_json(data):
+    out = {}
+    for port, item in data["outputs"].items():
+        entry = {
+            "name": port, "make": item.get("make", ""), "model": item.get("model", ""),
+            "serial": None, "physical_size": None,
+            "modes": [{"width": m["width"], "height": m["height"],
+                       "refresh_rate": m.get("refresh_rate", 60000),
+                       "is_preferred": bool(m.get("is_preferred", False))} for m in item["modes"]],
+            "current_mode": item.get("current_mode"),
+            "is_custom_mode": False,
+            "vrr_supported": bool(item.get("vrr_supported", False)),
+            "vrr_enabled": bool(item.get("vrr_enabled", False)),
+            "logical": logical(data, item) if enabled(item) else None,
+            "max_bpc": None,
+        }
+        out[port] = entry
+    return out
+
+
+def parse_mode(text):
+    refresh = None
+    body = text
+    if "@" in text:
+        body, _, rate = text.partition("@")
+        refresh = float(rate)
+    width, height = (int(x) for x in body.lower().split("x", 1))
+    return width, height, refresh
+
+
+def handle_output(data, port, action, rest):
+    item = data["outputs"].get(port)
+    if item is None:
+        return
+    if action == "on":
+        if not enabled(item):
+            pref = next((i for i, m in enumerate(item["modes"]) if m.get("is_preferred")), 0)
+            item["current_mode"] = pref
+    elif action == "off":
+        lit = [p for p, it in data["outputs"].items() if enabled(it)]
+        if enabled(item) and len(lit) > 1:
+            item["current_mode"] = None
+    elif action == "mode":
+        if not enabled(item):
+            return
+        try:
+            width, height, refresh = parse_mode(rest[0])
+        except (ValueError, IndexError):
+            return
+        for index, mode in enumerate(item["modes"]):
+            if mode["width"] == width and mode["height"] == height:
+                rate = mode.get("refresh_rate", 60000) / 1000.0
+                if refresh is None or abs(rate - refresh) < 0.5:
+                    item["current_mode"] = index
+                    break
+    elif action == "scale":
+        if enabled(item) and rest:
+            try:
+                item["scale"] = float(rest[0])
+            except ValueError:
+                pass
+    elif action == "transform":
+        if enabled(item) and rest:
+            item["transform"] = rest[0]
+    elif action == "position":
+        if len(rest) >= 2 and rest[0] == "set":
+            args = rest[1:]
+            if args and args[0] == "--":
+                args = args[1:]
+            if len(args) >= 2:
+                try:
+                    item["x"], item["y"] = int(args[0]), int(args[1])
+                except ValueError:
+                    pass
+    elif action == "vrr":
+        if rest and item.get("vrr_supported"):
+            item["vrr_enabled"] = rest[0] == "on"
+
+
+def main():
+    args = sys.argv[1:]
+    if not args:
+        return 2
+    if args[0] == "--version":
+        print("niri 26.12 (fake)")
+        return 0
+    if args[0] == "validate":
+        target = None
+        for i, a in enumerate(args):
+            if a == "--config" and i + 1 < len(args):
+                target = args[i + 1]
+        if os.environ.get("FAKE_NIRI_VALIDATE_FAIL") == "1":
+            print("Error: fake validate failure", file=sys.stderr)
+            return 1
+        if target and "BROKEN" in Path(target).read_text(encoding="utf-8"):
+            print("Error: unexpected node `BROKEN`", file=sys.stderr)
+            return 1
+        return 0
+    if args[0] != "msg":
+        return 2
+    rest = args[1:]
+    as_json = False
+    if "--json" in rest:
+        as_json = True
+        rest = [a for a in rest if a != "--json"]
+    if not rest:
+        return 2
+    data = load()
+    if rest[0] == "outputs":
+        print(json.dumps(outputs_json(data)))
+        return 0
+    if rest[0] == "focused-output":
+        name = data.get("focused")
+        if name and name in data["outputs"]:
+            print(json.dumps(outputs_json(data)[name]))
+        else:
+            print(json.dumps(None))
+        return 0
+    if rest[0] == "output":
+        if len(rest) < 3:
+            return 2
+        handle_output(data, rest[1], rest[2], rest[3:])
+        save(data)
+        return 0
+    if rest[0] == "action" and len(rest) >= 3 and rest[1] == "focus-monitor":
+        port = rest[2]
+        if port in data["outputs"] and enabled(data["outputs"][port]):
+            data["focused"] = port
+            save(data)
+        return 0
+    if rest[0] == "event-stream":
+        print(json.dumps({"ConfigLoaded": {"failed": False}}), flush=True)
+        return 0
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

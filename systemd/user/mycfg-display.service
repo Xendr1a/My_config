@@ -1,0 +1,17 @@
+[Unit]
+Description=mycfg-display：Niri 外接屏热插拔自动切换布局
+Documentation=file:%h/.local/bin/mycfg-display
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/mycfg-display daemon
+Restart=on-failure
+RestartSec=3
+Nice=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=graphical-session.target

@@ -254,6 +254,8 @@ greetd 的两个文件（`/etc/greetd/config.toml`、`/etc/pam.d/greetd`）装�
 
 [`hypr/monitors.lua`](hypr/monitors.lua) 监听 `hyprland.start`、`monitor.added`（300ms 防抖）和 `monitor.removed`（1500ms 防抖，防止 DPMS 唤醒时 DisplayPort HPD 瞬断导致输出反复开关）事件自动应用默认档位，按 `Mod+P` 或在 Desktop 面板点击档位按钮（`mycfg-desktop display-switch <profile>` / `display-cycle`）即时切换。kanshi 已退役，`hypr/monitors.lua` 是唯一显示档位管理逻辑。
 
+Niri 会话使用独立的 [`mycfg-display`](docs/mycfg-display.md)：布局档位 Laptop / External / Extend / Custom（Mirror 在 niri 26.12 不支持，明确标记不可用）、`mycfg-display status/apply/cycle/set/save/restore/doctor`、`niri/display-keys.kdl` 快捷键片段（`Mod+P` 循环、`Mod+Shift+1..4` 档位）、`systemd/user/mycfg-display.service` udev DRM 热插拔守护（无 2 秒轮询、失败自动回滚、`outputs.kdl` 先校验后原子替换并保留 `.bak`）。与 Noctalia 插件 `xendr1a/niri-displays` 二选一控制，检测到插件启用时守护自动礼让退出。 [Niri 多显示器管理说明](docs/mycfg-display.md)
+
 ## Noctalia v5
 
 - 启动：Hyprland `hyprland.start` 自动执行 `noctalia`（见 [`hypr/hyprland.lua`](hypr/hyprland.lua)）；IPC 一律 `noctalia msg ...`（旧的 `qs -c noctalia-shell ipc call ...` 已失效）

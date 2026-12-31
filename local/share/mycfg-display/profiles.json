@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "internal_ports": ["eDP-", "LVDS-", "DSI-"],
+  "profiles": {
+    "laptop": {
+      "label": "仅内屏",
+      "layout": "internal-only",
+      "focus": "internal"
+    },
+    "external": {
+      "label": "仅外接屏",
+      "layout": "external-only",
+      "focus": "external"
+    },
+    "extend": {
+      "label": "扩展桌面",
+      "layout": "extend",
+      "focus": "external"
+    },
+    "mirror": {
+      "label": "镜像",
+      "layout": "mirror",
+      "unsupported": "niri 26.12 不支持输出镜像（配置节点 mirror 报 unexpected node，合成器提示 Mirroring is not yet supported）"
+    },
+    "custom": {
+      "label": "自定义布局",
+      "layout": "custom",
+      "focus": "saved"
+    }
+  },
+  "overrides": {},
+  "hotplug": {
+    "on_external_connected": "external",
+    "on_external_disconnected": "laptop",
+    "debounce_ms": 800,
+    "fallback_poll_seconds": 60,
+    "yield_to_noctalia_plugin": true
+  }
+}

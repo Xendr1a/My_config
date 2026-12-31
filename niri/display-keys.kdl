@@ -1,0 +1,10 @@
+// 显示器布局快捷键（mycfg-display）。
+// 在 ~/.config/niri/config.kdl 顶层加入：include "display-keys.kdl" optional=true
+// 也可运行 mycfg-display install-config 自动插入（带备份和 niri validate 校验）。
+binds {
+    Mod+P hotkey-overlay-title="切换显示器布局" { spawn-sh "exec ~/.local/bin/mycfg-display cycle"; }
+    Mod+Shift+1 hotkey-overlay-title="仅内屏" { spawn-sh "exec ~/.local/bin/mycfg-display apply laptop"; }
+    Mod+Shift+2 hotkey-overlay-title="仅外接屏" { spawn-sh "exec ~/.local/bin/mycfg-display apply external"; }
+    Mod+Shift+3 hotkey-overlay-title="扩展桌面" { spawn-sh "exec ~/.local/bin/mycfg-display apply extend"; }
+    Mod+Shift+4 hotkey-overlay-title="套用自定义布局" { spawn-sh "exec ~/.local/bin/mycfg-display apply custom"; }
+}
