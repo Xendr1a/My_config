@@ -295,7 +295,7 @@ follow_focused_output = true
 
 [plugins]
 auto_update = "all"
-enabled = [ "mycfg/desktop" ]
+enabled = [ "xendr1a/mycfg-desktop" ]
 
 [shell]
 avatar_path = "/home/srk/Pictures/头像.png"

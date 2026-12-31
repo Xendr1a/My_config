@@ -125,7 +125,13 @@ def _commit_from_args(args):
 def cmd_apply_layout(args):
     log = make_logger(quiet=True)
     store, monitors = profiles.load(create=True)
-    layout_spec = _load_json_file(args.file)
+    if args.json is not None:
+        try:
+            layout_spec = json.loads(args.json)
+        except ValueError as error:
+            raise Problem(f"--json 不是有效 JSON：{error}") from error
+    else:
+        layout_spec = _load_json_file(args.file)
     commit = _commit_from_args(args)
     if args.preview:
         result = rollback.begin_preview(layout_spec, profile_name=args.commit_profile,
@@ -303,8 +309,9 @@ def build_parser():
     cmd.add_argument("--no-persist", action="store_true")
     cmd.add_argument("--preview", action="store_true")
     cmd.add_argument("--timeout", type=int, default=rollback.DEFAULT_TIMEOUT)
-    cmd = sub.add_parser("apply-layout", help="apply a layout JSON file for all connected outputs")
-    cmd.add_argument("file")
+    cmd = sub.add_parser("apply-layout", help="apply a layout JSON file or inline JSON for all connected outputs")
+    cmd.add_argument("file", nargs="?")
+    cmd.add_argument("--json", help="layout JSON string (instead of a file)")
     cmd.add_argument("--preview", action="store_true")
     cmd.add_argument("--timeout", type=int, default=rollback.DEFAULT_TIMEOUT)
     cmd.add_argument("--commit-profile", help="profile name saved/activated on confirm")

@@ -208,6 +208,7 @@ def pending_status():
     return {
         "token": pending.get("token"),
         "deadline": pending.get("deadline"),
+        "timeout": pending.get("timeout"),
         "remaining": max(0.0, float(pending.get("deadline", 0)) - time.time()),
         "confirmed": bool(pending.get("confirmed")),
         "rolled_back": bool(pending.get("rolled_back")),

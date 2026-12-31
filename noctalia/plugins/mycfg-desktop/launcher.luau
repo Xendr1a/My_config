@@ -26,5 +26,5 @@ function update()
 end
 
 function onClick()
-    noctalia.togglePanel("mycfg/desktop:panel")
+    noctalia.togglePanel("xendr1a/mycfg-desktop:panel")
 end

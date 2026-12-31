@@ -440,16 +440,16 @@ def main(tmp):
         assert not retired_path.exists() and not retired_path.is_symlink(), f"retired path installed: {rel}"
     destination = home / ".local/share/noctalia/plugins/mycfg-desktop"
     assert (destination / "plugin.toml").read_bytes() == (root / "noctalia/plugins/mycfg-desktop/plugin.toml").read_bytes()
-    assert all((destination / script).exists() for script in ("panel.luau", "launcher.luau", "shortcut.luau"))
+    assert all((destination / script).exists() for script in ("panel.luau", "launcher.luau", "shortcut.luau", "display-bar.luau", "display-panel.luau"))
     assert not (destination / "caffeine.luau").exists()
     plugin = tomllib.loads((destination / "plugin.toml").read_text())
-    assert [item["id"] for item in plugin["widget"]] == ["launcher"]
+    assert [item["id"] for item in plugin["widget"]] == ["launcher", "displays-bar"]
     assert [item["id"] for item in plugin["shortcut"]] == ["open"]
     assert (plugin["panel"][0]["placement"], plugin["panel"][0]["position"]) == ("floating", "center")
     assert "hyprland" in plugin["dependencies"] and "niri-screenshare" not in plugin["dependencies"]
     with (home / ".config/noctalia/config.toml").open("rb") as stream:
         shell_config = tomllib.load(stream)
-    assert shell_config["plugins"]["enabled"] == ["mycfg/desktop"]
+    assert shell_config["plugins"]["enabled"] == ["xendr1a/mycfg-desktop"]
     assert [item["type"] for item in shell_config["control_center"]["shortcuts"]] == [
         "wifi", "bluetooth", "caffeine", "nightlight", "notification", "power_profile",
     ]
@@ -471,9 +471,9 @@ def main(tmp):
     assert shell_state["shell"]["screenshot"]["directory"] == "/home/srk/Pictures/Screenshots"
     assert shell_state["bar"]["default"]["start"] == repo_state["bar"]["default"]["start"]
     assert shell_config["bar"]["default"]["start"] == ["desktop", "sysmon", "ram", "media"]
-    assert shell_config["widget"]["desktop"]["type"] == "mycfg/desktop:launcher"
+    assert shell_config["widget"]["desktop"]["type"] == "xendr1a/mycfg-desktop:displays-bar"
     assert "desktop" in shell_state["bar"]["default"]["start"]
-    assert "mycfg/desktop:launcher" not in shell_state["bar"]["default"]["start"]
+    assert "xendr1a/mycfg-desktop:displays-bar" not in shell_state["bar"]["default"]["start"]
     assert shell_state["idle"]["behavior"]["lock-and-suspend"]["enabled"] is False
     assert shell_config["idle"]["behavior"]["lock-and-suspend"]["enabled"] is False
     migration = root / "migrations/20261129120000-prune-noctalia-caffeine.sh"

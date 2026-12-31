@@ -83,12 +83,21 @@ def main():
     if args == ["monitors", "all", "-j"]:
         print(json.dumps(load()["monitors"]))
         return 0
+    if args == ["clients", "-j"]:
+        print(json.dumps(load().get("clients", [])))
+        return 0
+    if args == ["workspaces", "-j"]:
+        print(json.dumps(load().get("workspaces", [])))
+        return 0
     if args == ["activeworkspace", "-j"]:
         print(json.dumps(load().get("activeworkspace", {"id": 1, "name": "1", "monitor": "eDP-1", "tiledLayout": "scrolling"})))
         return 0
     if args and args[0] == "eval":
         data = load()
         for expr in args[1].split("\n"):
+            if "hl.dispatch(" in expr:
+                data.setdefault("dispatches", []).append(expr)
+                continue
             ok, err = eval_monitor(data, expr)
             if not ok:
                 print(err or "eval error")

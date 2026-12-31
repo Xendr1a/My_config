@@ -1,6 +1,6 @@
 # mycfg-display — Hyprland 多显示器管理
 
-面向 **Arch Linux + Hyprland 0.57（Lua 配置）+ Wayland** 的多显示器管理工具，集成在 `Xendr1a/My_config` 中。它取代了原先硬编码在 `hypr/monitors.lua` 里的 DP-1/DP-2/eDP-1 档位与热插拔逻辑，改为**数据驱动的布局方案 + 独立 GUI + 可回滚预览 + socket2 事件守护**；旧的 `Mod+P`、`mycfg-desktop display-*` 与 Noctalia Desktop 面板保持可用。
+面向 **Arch Linux + Hyprland 0.57（Lua 配置）+ Wayland** 的多显示器管理工具，集成在 `Xendr1a/My_config` 中。它取代了原先硬编码在 `hypr/monitors.lua` 里的 DP-1/DP-2/eDP-1 档位与热插拔逻辑，改为**数据驱动的布局方案 + Noctalia 顶栏 widget/弹层面板 + 可回滚预览 + socket2 事件守护**；完整 GTK4 GUI 保留为高级/调试后备，旧的 `Mod+P`、`mycfg-desktop display-*` 与 Noctalia Desktop 面板保持可用。
 
 ## 架构与模块
 
@@ -16,7 +16,7 @@
 | GUI | `local/lib/mycfg-display/gui.py` + `local/bin/mycfg-display-gui` | GTK4 + Libadwaita 暗色应用：Displays / Layouts / Profiles / Settings / About |
 | CLI | `local/lib/mycfg-display/cli.py` + `local/bin/mycfg-display` | 状态、应用、循环、预览/确认/取消、方案 CRUD、导入导出、daemon、lid、doctor |
 
-**技术选型**：GUI 用系统已有的 **Python 3 + PyGObject（GTK4 4.24 / Libadwaita 1.10）**，后端只用 Python 标准库。不引入 PySide6/Electron/Rust 新依赖；Hyprland 原生 `hyprctl` + `socket2`，Wayland 原生窗口；与仓库现有 Python/`mycfg-desktop` 工具链一致，便于长期维护。`hyprctl keyword monitor` 在 0.57 Lua 配置下返回 `unknown request`，实测必须使用 `hyprctl eval 'hl.monitor({...})'`；并且必须显式发送 `disabled = false`、`transform = 0`、`mirror = ""` 才能清除旧的禁用/旋转/镜像状态（已实机验证）。
+**技术选型**：日常入口是 **Noctalia 5.8 的声明式 `ui.*` 插件**（顶栏 `xendr1a/mycfg-desktop:displays-bar` widget + `xendr1a/mycfg-desktop:displays` 弹层面板），直接以主题 token 跟随 Noctalia 配色；后端/CLI/守护只用 Python 3 标准库，复用现有 `mycfg-display` 引擎，不新增依赖。独立 **GTK4/Libadwaita GUI**（`mycfg-display-gui`）作为高级后备（方案编辑、导出/导入、诊断），不再作为主界面。Hyprland 原生 `hyprctl` + `socket2`，Wayland 原生表面；与仓库现有 Python/`mycfg-desktop` 工具链一致，便于长期维护。`hyprctl keyword monitor` 在 0.57 Lua 配置下返回 `unknown request`，实测必须使用 `hyprctl eval 'hl.monitor({...})'`；并且必须显式发送 `disabled = false`、`transform = 0`、`mirror = ""` 才能清除旧的禁用/旋转/镜像状态（已实机验证）。
 
 ## 功能
 
@@ -156,7 +156,7 @@ GUI 使用：
   - 预览确认保存、取消、超时独立 watcher 自动回滚、过期 pending crash recovery；
   - 热插拔 `--once` 策略（接外接→extend、拔掉→laptop、手动方案保留、禁用开关）、合盖/开盖、socket2 事件防抖 + 守护处理 + 重插；
   - 事件解析；真实 Wayland 下 GUI 启动冒烟（无 Wayland 时 SKIP）。
-- `test/cases/97-desktop.sh`：安装集成、`mycfg-desktop` 委托、Noctalia 插件 lint；沿用项目原有断言。
+- `test/cases/97-desktop.sh`：安装集成、`mycfg-desktop` 委托、Noctalia 插件 lint；沿用项目原有断言。真实 Noctalia 5.8 会话内用 `noctalia msg panel-open/toggle xendr1a/mycfg-desktop:displays`、`noctalia msg plugin xendr1a/mycfg-desktop:displays all apply-profile|preview-layout|confirm|cancel` 验证了弹层与预览回滚链路。
 - **真实硬件手工测试（本机 Hyprland 0.57.2，eDP-1 2560x1600@60 scale1.25 VRR + HDMI-A-1 1920x1080@60）**：
   - 真实 `hyprctl monitors all -j` 读取；
   - 预览 `extend`（外接左、内置右）→ 倒计时结束自动回滚到原布局；
@@ -173,6 +173,6 @@ GUI 使用：
 - `hl.monitor()` 是 Hyprland 0.57 Lua 运行时接口；若未来 Hyprland 移除/变更该 Lua API，需要更新 `backend.monitor_lua()` 与对应测试（`doctor` 会报告版本/能力）。
 - 预览倒计时 watcher 依赖独立进程；若用户同时杀死 watcher 与 GUI，下次打开 CLI/GUI/守护时会恢复过期 pending（过期为硬边界，不会把坏布局保留到下次启动）。
 - 合盖策略以"有外接屏"为前提，与打包好的旧 My_config 行为一致；无外接屏时交给 logind 锁屏/挂起，不自动关屏。
-- 旧 `hypr/monitors.lua` 的"开机无窗口时把 workspace 1 归一到主屏"逻辑未迁移；开机焦点/workspace 由 Hyprland 自身规则决定，守护只恢复布局与热插拔。
+- 开机 workspace 归一化已接回 `mycfg-display daemon` 启动流程：仅当启动时无客户端窗口，才把 workspace 1 移到启用的外接屏（无外接则内置屏）并聚焦；有窗口后绝不抢焦点。`test/cases/99` 用 fake hyprctl 覆盖了该逻辑，真实重启场景依赖实际登录会话验证。
 - 热插拔守护与 `hyprland.start` 绑定；在非 Hyprland 会话启动会直接退出，不常驻。
-- 与 Noctalia 插件 `mycfg-desktop` 的面板共用 `mycfg-display` 数据；面板只做快速状态/切换，完整拖拽、编辑、预览需独立 GUI。
+- Noctalia 插件 `xendr1a/mycfg-desktop` 的顶栏 widget + 弹层面板是主入口，直接调用 `mycfg-display`（不复制引擎）；GTK GUI 为后备/调试界面。插件目录仍为 `noctalia/plugins/mycfg-desktop/`，入口 id 为 `xendr1a/mycfg-desktop:{displays-bar,displays,panel,launcher,open}`。

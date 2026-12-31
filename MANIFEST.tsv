@@ -44,7 +44,7 @@ local/share/fcitx5/themes/carbon-dark/	~/.local/share/fcitx5/themes/carbon-dark/
 noctalia/config.toml	~/.config/noctalia/config.toml	user	noctalia v5 声明式配置
 noctalia/palettes/	~/.config/noctalia/palettes/	user	noctalia 自定义配色方案
 noctalia/settings.toml	~/.local/state/noctalia/settings.toml	user	noctalia 运行时状态（GUI 改写、壁纸轮换，会漂）；新装种子仅锁屏/熄屏，不自动挂起	state
-noctalia/plugins/mycfg-desktop/	~/.local/share/noctalia/plugins/mycfg-desktop/	user	dotfiles 桌面管理顶栏入口和浮动面板（显示档位读取 mycfg-display）	mirror
+noctalia/plugins/mycfg-desktop/	~/.local/share/noctalia/plugins/mycfg-desktop/	user	dotfiles 桌面管理插件：Hyprland 顶栏显示器 widget/弹层面板（拖拽/参数/方案/预览回滚）与 Desktop 面板/快捷键	mirror
 tmux/.tmux.conf	~/.config/tmux/.tmux.conf	user	oh-my-tmux 上游主文件（含前置前缀 Ctrl+x 定制，升级上游时需保留）
 tmux/.tmux.conf.local	~/.config/tmux/.tmux.conf.local	user	本地自定义（前缀 Ctrl+x，开启 extended-keys 与无前缀高频快捷键）
 nvim/	~/.config/nvim/	user	lazy.nvim + 原生 LSP
@@ -118,7 +118,7 @@ local/bin/mycfg-desktop	~/.local/bin/mycfg-desktop	user	桌面管理命令入口
 local/lib/mycfg-desktop/	~/.local/lib/mycfg-desktop/	user	桌面管理实现（显示命令委托 mycfg-display、Portal 检查、默认应用与维护检查）	mirror
 local/bin/mycfg-display	~/.local/bin/mycfg-display	user	Hyprland 多显示器管理 CLI：状态、布局方案、预览回滚、热插拔守护与诊断
 local/bin/mycfg-display-gui	~/.local/bin/mycfg-display-gui	user	Hyprland 多显示器可视化设置界面（GTK4/Libadwaita）
-local/lib/mycfg-display/	~/.local/lib/mycfg-display/	user	mycfg-display 实现（Display Discovery/Controller、Layout Engine、Profile Manager、Rollback、Hotplug、Config、GUI）	mirror
+local/lib/mycfg-display/	~/.local/lib/mycfg-display/	user	mycfg-display 实现（Display Discovery/Controller、Layout Engine、Profile Manager、Rollback 独立 watcher、Hotplug/开机 workspace 归一化、Config、GUI）	mirror
 local/share/mycfg-display/default-profiles.json	~/.local/share/mycfg-display/default-profiles.json	user	默认布局方案与热插拔策略种子（首次运行时生成 ~/.config/mycfg-display/profiles.json）
 local/share/applications/mycfg-display.desktop	~/.local/share/applications/mycfg-display.desktop	user	桌面应用菜单入口：Displays（mycfg-display-gui）
 micmute-led/micmute-led-sync.sh	~/.local/bin/micmute-led-sync.sh	user	麦克风静音 LED 同步脚本

@@ -54,7 +54,7 @@ def main():
         "mime-set": lambda: integration.mime_change(workspace, args),
         "mime-defaults": lambda: integration.mime_defaults(workspace, args.apply),
         "maintenance": lambda: integration.maintenance(workspace),
-        "open": lambda: {"message": run("noctalia", "msg", "panel-open", "mycfg/desktop:panel", args.page).stdout.strip()},
+        "open": lambda: {"message": run("noctalia", "msg", "panel-open", "xendr1a/mycfg-desktop:panel", args.page).stdout.strip()},
     }
     try:
         if args.command == "mime-defaults" and args.plain:

@@ -294,6 +294,15 @@ good_file.write_text(json.dumps(good_layout))
 applied = run("apply-layout", str(good_file))
 b = by_name()
 assert abs(b["HDMI-A-1"]["refreshRate"] - 200.0) < 0.1 and b["eDP-1"]["x"] == 1920
+# Noctalia panel sends inline JSON instead of touching a temp file
+json_layout = copy.deepcopy(good_layout)
+json_layout["HDMI-A-1"]["mode"] = "1920x1080@60"
+inline = run("apply-layout", "--json", json.dumps(json_layout))
+assert by_name()["HDMI-A-1"]["refreshRate"] == 60.0
+assert inline["ok"]
+err = run("apply-layout", "--json", "not-json", expect=1)
+assert "--json" in err["error"]
+run("apply-layout", str(good_file))
 print("apply/cycle ok")
 
 # ---- 5. preview / confirm / cancel / timeout rollback / crash recovery ----
@@ -311,6 +320,7 @@ prev = run("apply-layout", str(new_file), "--preview", "--timeout", "10", "--upd
 tok = prev["token"]
 assert abs(by_name()["HDMI-A-1"]["refreshRate"] - 60.0) < 0.1
 assert run("pending")["pending"]["token"] == tok
+assert run("pending")["pending"]["timeout"] == 10
 confirmed = run("confirm", tok)
 assert confirmed["confirmed"]
 store_after = json.loads(Path(config.config_file()).read_text())
@@ -483,6 +493,24 @@ assert hotplug.parse_event("monitorremovedv2>>0,eDP-1,desc")["name"] == "eDP-1"
 assert hotplug.parse_event("configreloaded>>")["event"] == "configreloaded"
 assert hotplug.parse_event("workspace>>1") is None
 print("event parser ok")
+
+# ---- 10. boot workspace normalization (no windows -> external workspace 1) ----
+state = json.loads(state_path.read_text())
+state["monitors"] = [edp(), hdmi()]
+state["clients"] = []
+state["workspaces"] = [{"id": 1, "monitor": "eDP-1"}]
+state["dispatches"] = []
+state_path.write_text(json.dumps(state))
+out = hotplug.normalize_boot_workspace(log=lambda _m: None)
+assert out["action"] == "normalized" and out["monitor"] == "HDMI-A-1", out
+state = json.loads(state_path.read_text())
+assert any("workspace.move" in item for item in state["dispatches"]), state["dispatches"]
+assert any("focus({ workspace = 1 })" in item for item in state["dispatches"]), state["dispatches"]
+state["clients"] = [{"title": "already open"}]
+state_path.write_text(json.dumps(state))
+out = hotplug.normalize_boot_workspace(log=lambda _m: None)
+assert out["action"] == "skip" and "windows" in out["reason"], out
+print("boot workspace normalization ok")
 PY
 pass 'mycfg-display 核心逻辑、布局、方案、预览回滚、热插拔测试'
 

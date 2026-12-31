@@ -1,12 +1,12 @@
 # Noctalia 桌面管理
 
-面向 **Hyprland 0.57 (Lua)** 与 **Noctalia 5.8**（Niri / kanshi 已在 Phase 3 退役，历史配置见 [`archive/niri-kanshi/`](../archive/niri-kanshi/)）。面板使用 Noctalia 自带的颜色、控件和本地 Luau 插件 API，界面文字为英文（Desktop / Display / Integration / Maintenance）。
+面向 **Hyprland 0.57 (Lua)** 与 **Noctalia 5.8**（Niri / kanshi 已在 Phase 3 退役，历史配置见 [`archive/niri-kanshi/`](../archive/niri-kanshi/)）。面板使用 Noctalia 自带的颜色、控件和本地 Luau 插件 API，界面文字为英文（Displays / Profiles / Desktop 面板）。
 
 ## 安装和启用
 
 新安装先审核 `./install.sh` 的计划，然后运行 `./install.sh --apply`。清单会安装本地插件、顶栏配置和 `~/.local/bin/mycfg-desktop`。计划里的「MIME defaults」一行会列出首次安装要补的缺失键，`--apply` 才写入；已有用户选择和其他 MIME 组保持不变。
 
-顶栏左端的 Arch 图标（`/usr/share/pixmaps/archlinux-logo.png`，由 `filesystem` 包提供）每 15 秒通过 `mycfg-desktop display-status` 刷新一次悬停提示，显示当前活动方案标签（由 `mycfg-display` 实时读取 `hyprctl monitors all -j` 生成）。单击图标打开居中的独立面板；用 Escape、面板右上角关闭按钮或点击外部关闭。控制中心的防休眠项使用 Noctalia 自带的开关和状态显示。
+顶栏左端默认是显示器 widget（`xendr1a/mycfg-desktop:displays-bar`，`[widget.desktop]` 指向它）：显示器图标 + 当前布局标签 + 连接数，点击/右键打开 `xendr1a/mycfg-desktop:displays` 弹层；它每 15 秒通过 `mycfg-display status` 刷新，面板操作后立即同步。插件 id 从旧 `mycfg/desktop` 更正为 `xendr1a/mycfg-desktop`（目录仍为 `noctalia/plugins/mycfg-desktop/`），否则 Noctalia 按 author/plugin 的目录规则无法启用。原有 `launcher` widget、Desktop 面板与 `open` 快捷键仍保留。控制中心的防休眠项使用 Noctalia 自带的开关和状态显示。
 
 ### 已有图形会话
 
@@ -16,7 +16,8 @@
 
 ## 三页的行为
 
-- **Display** 通过 `mycfg-display` 引擎（`hyprctl monitors all -j` / `hyprctl activeworkspace -j`）读取实时输出、当前方案与当前工作区平铺布局（`scrolling` / `dwindle` / `master` / `monocle`）。下方为当前连接拓扑可用的方案提供一键切换按钮（`mycfg-desktop display-switch <profile>` 委托 `mycfg-display` 的 `hl.monitor` 运行时应用）并新增 "Open display manager" 按钮打开完整 GTK4 GUI（`mycfg-display-gui`，拖拽布局、编辑参数、方案管理、预览倒计时回滚）；热插拔由 `hyprland.start` 启动的 `mycfg-display daemon` 监听 socket2 事件负责。
+- **顶栏显示器 widget + 弹层（主入口）**：可视化拖拽/点选相对位置、分辨率/刷新率/缩放/旋转/VRR/镜像/禁用启用、X/Y 微调、方案预览与应用、20s 确认倒计时（独立 watcher 超时回滚）、保存/删除方案与 Full manager 入口；全部通过 `mycfg-display apply --preview` / `apply-layout --json --preview` / `confirm` / `cancel` 复用现有引擎。弹层也可以通过 `noctalia msg plugin xendr1a/mycfg-desktop:displays all <refresh|page|apply-profile|preview-layout|confirm|cancel> [payload]` 脚本化驱动。
+- **Desktop 面板（保留）** 的 Display 页通过 `mycfg-display` 读取实时输出与当前工作区布局，提供简化一键切换和 "Open display manager" 打开 GTK 后备 GUI；热插拔由 `hyprland.start` 启动的 `mycfg-display daemon` 监听 socket2 事件负责。
 - **Integration** 顶部提供「Theme settings」按钮打开 Noctalia 外观设置，并只读展示 `xdg-desktop-portal/hyprland-portals.conf` 的路由配置、已安装的 `.portal` 提供者、运行时 D-Bus 实际导出的接口与 `xdg-desktop-portal` 守护进程运行状态（当前 Hyprland 路由使用 Hyprland / GTK / Luciole）。`portal-status` 对运行中的后端做 D-Bus introspection，避免静态 `.portal` 声明把缺失的 Screenshot 后端误报为可用；Screenshot 还核对 `grim`/`slurp` 可用性与后端导出状态。下方「Default applications」保留完整 MIME 默认应用选择（PDF、PNG、纯文本、网页链接与 HTML、目录和邮件），沿用单键更新与 `xdg-mime` 复核。
 - **Maintenance** 显示 Workspace 绑定目标与来源，运行 `tools/check-sync.sh`、`tool/mycfg-pkgs check`、`tool/mycfg-migrate list`，并展示 `hypr/monitors.lua` 与 `xdg-desktop-portal/hyprland-portals.conf` 的实机/仓库差异。
 

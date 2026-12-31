@@ -1,4 +1,5 @@
 """Hotplug Monitor: Hyprland socket2 event listener (debounced) + low-frequency fallback."""
+import json
 import os
 import select
 import signal
@@ -128,6 +129,46 @@ def reconcile(store=None, *, monitors=None, reason="event", force=False, dry_run
     notify("Displays", f"{result['label']} ({len(current)} 外接屏)")
     return {"action": "applied", "external_set": current, "profile": target,
             "changed": result["changed"], "label": result["label"]}
+
+
+def normalize_boot_workspace(log=None):
+    """Give workspace 1 to the enabled external (or built-in) output at boot without stealing focus later."""
+    log = log or make_logger(quiet=True)
+    try:
+        clients = json.loads(backend.hyprctl("clients", "-j").stdout or "[]")
+    except (Problem, ValueError):
+        return {"action": "skip", "reason": "clients unavailable"}
+    if isinstance(clients, list) and clients:
+        return {"action": "skip", "reason": "windows already open"}
+    try:
+        store, monitors = profiles.load(create=True)
+        monitors = profiles.annotate_monitors(store, monitors)
+    except Problem:
+        return {"action": "skip", "reason": "monitors unavailable"}
+    enabled = [m for m in monitors if not m.get("disabled") and m.get("width", 0) > 0]
+    if not enabled:
+        return {"action": "skip", "reason": "no enabled output"}
+    external = [m for m in enabled if not m.get("is_internal_default")]
+    target = (external or enabled)[0]
+    name = target["name"]
+    if not backend.PORT_RE.match(str(name)):
+        return {"action": "skip", "reason": "invalid output name"}
+    try:
+        workspaces = json.loads(backend.hyprctl("workspaces", "-j").stdout or "[]")
+    except (Problem, ValueError):
+        workspaces = []
+    ws1 = next((w for w in workspaces if isinstance(w, dict) and w.get("id") == 1), None)
+    ws1_monitor = ws1.get("monitor") if isinstance(ws1, dict) else None
+    try:
+        if ws1_monitor and ws1_monitor != name:
+            backend.hyprctl("eval", 'hl.dispatch(hl.dsp.workspace.move({ workspace = "1", monitor = '
+                            + json.dumps(name) + ' }))')
+        backend.hyprctl("eval", "hl.dispatch(hl.dsp.focus({ workspace = 1 }))")
+    except Problem as error:
+        log(f"开机 workspace 归一化失败：{error}")
+        return {"action": "failed", "error": str(error)}
+    log(f"开机 workspace 归一化：workspace 1 → {name}")
+    return {"action": "normalized", "monitor": name}
 
 
 def lid_action(action, store=None, *, log=None):
@@ -285,6 +326,8 @@ def run_daemon(*, once=False, ensure=False, dry_run=False, force=False, log=None
                 result = reconcile(store, monitors=monitors, reason="startup", force=True,
                                    dry_run=dry_run, log=log)
                 log(f"启动检查：{result.get('action')} {result.get('profile') or ''}")
+                if not dry_run and result.get("action") in ("applied", "reapplied", "noop"):
+                    normalize_boot_workspace(log)
             except Problem as error:
                 log(f"启动应用布局失败：{error}")
             signal.signal(signal.SIGTERM, lambda *_: globals().__setitem__("_daemon_stop", True))
