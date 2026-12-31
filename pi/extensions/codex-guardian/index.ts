@@ -1,8 +1,9 @@
+import { createHash } from "node:crypto";
 import { dirname, sep } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { getGuardianArgumentCompletions, handleGuardianCommand } from "./command.ts";
 import { loadGuardianConfig, resolveAgentDir, saveGlobalGuardianPatch } from "./config.ts";
-import { formatGuardianDenialMessage, GuardianEngine, redactSecrets } from "./engine.ts";
+import { confirmationDetails, formatGuardianDenialMessage, GuardianEngine, redactSecrets } from "./engine.ts";
 import {
 	createGuardianEntryRenderer,
 	formatCompactDecisionLine,
@@ -12,7 +13,6 @@ import { formatPattern } from "./execpolicy.ts";
 import {
 	assessExternalWriteTarget,
 	isFileWriteTool,
-	isPathInside,
 } from "./external-write-gate.ts";
 import {
 	getPermissionsServiceFromGlobal,
@@ -20,6 +20,7 @@ import {
 	type PermissionSystemAuthorizerVerdict,
 	type PermissionSystemPromptDetails,
 	publishGuardianService,
+	SESSION_ALLOW_FILE_LABEL,
 	unpublishGuardianService,
 } from "./service.ts";
 import type {
@@ -84,6 +85,11 @@ function buildRequestFromPermissionDetails(
 
 	return {
 		requestId: details.requestId,
+		delegationCapped: Boolean(details.accessIntent?.surface && isDelegationCappedAllow(details) &&
+			!details.command && !facts?.executedUnit && !details.ruleFloor &&
+			(toolName === "read" || toolName === "write" || toolName === "edit") &&
+			(!details.toolName || details.toolName === toolName) &&
+			(!facts?.invokedToolName || facts.invokedToolName === toolName)),
 		source: "permission-system",
 		surface,
 		toolName,
@@ -128,7 +134,16 @@ export default function codexGuardianExtension(pi: ExtensionAPI): void {
 	let activeSessionId: string | undefined;
 	let disposeAuthorizer: (() => void) | undefined;
 	let managedPolicyExpected = false;
-	const sessionAllowedExternalWriteDirs = new Set<string>();
+	let turnGrants = new Map<string, ReturnType<GuardianEngine["getConfig"]>>();
+	const clearTurn = () => {
+		turnGrants = new Map();
+		engine.endTurn();
+	};
+	pi.on("agent_end", clearTurn);
+	pi.on("input", clearTurn);
+	pi.on("message_start", (event) => {
+		if (event.message.role === "user") clearTurn();
+	});
 
 	const loadConfig = (ctx?: ExtensionContext) => {
 		const config = loadGuardianConfig({
@@ -161,10 +176,10 @@ export default function codexGuardianExtension(pi: ExtensionAPI): void {
 	}
 
 	const reloadConfig = (ctx: ExtensionContext): void => {
+		turnGrants.clear();
 		engine.setConfig(loadConfig(ctx));
 		const policyError = engine.getPolicyError();
 		if (policyError) {
-			sessionAllowedExternalWriteDirs.clear();
 			if (ctx.hasUI) ctx.ui.notify(policyError, "error");
 			else console.warn(`[codex-guardian] ${policyError}`);
 		}
@@ -238,6 +253,15 @@ export default function codexGuardianExtension(pi: ExtensionAPI): void {
 		getConfig() {
 			return engine.getConfig();
 		},
+		recordPrompt() {
+			engine.recordPrompt();
+		},
+		recordSessionCommandGrant(command, cwd, outcome) {
+			engine.recordSessionCommandGrant(command, cwd, outcome);
+		},
+		recordSessionPathGrant(path, recursive = false) {
+			engine.recordSessionPathGrant(path, recursive);
+		},
 		getStats() {
 			return engine.getStats();
 		},
@@ -261,11 +285,18 @@ export default function codexGuardianExtension(pi: ExtensionAPI): void {
 					}
 
 					const req = buildRequestFromPermissionDetails(details, ctx.cwd);
+					// Keep the normal review path for uncertain or protected targets.
+					if (req.delegationCapped) {
+						const target = assessExternalWriteTarget(details.path ?? req.value, ctx.cwd);
+						if (target.hardDenied || target.boundaryReason?.startsWith("Unable")) req.delegationCapped = false;
+					}
 					const decision = await engine.review(req, ctx, ctx.signal);
-					const delegationCapped =
-						(decision.outcome === "allow" || decision.outcome === "allow-net") &&
-						isDelegationCappedAllow(details);
+					const delegationCapped = isDelegationCappedAllow(details) &&
+						(decision.outcome === "allow" || decision.outcome === "allow-net" ||
+							(decision.outcome === "defer-to-user" && decision.source === "static"));
 					refreshStatus(ctx);
+					if (delegationCapped && decision.source === "guardian-llm" &&
+						(decision.outcome === "allow" || decision.outcome === "allow-net")) engine.recordCappedAllow();
 					emitDecisionNotice(ctx, req, decision, delegationCapped);
 
 					log.review("codex_guardian_decision", {
@@ -302,7 +333,6 @@ export default function codexGuardianExtension(pi: ExtensionAPI): void {
 			unpublishGuardianService(activeSessionId, service);
 			disposeAuthorizer?.();
 			disposeAuthorizer = undefined;
-			sessionAllowedExternalWriteDirs.clear();
 			engine.resetSession();
 		}
 		activeCtx = ctx;
@@ -339,9 +369,24 @@ export default function codexGuardianExtension(pi: ExtensionAPI): void {
 		}
 		if (!check.needsReview) return undefined;
 
-		if (!engine.getPolicyError()) {
-			for (const allowedDir of sessionAllowedExternalWriteDirs) {
-				if (isPathInside(check.canonicalPath, allowedDir)) return undefined;
+		// An explicit exact grant is local to this user turn. Do not retain file contents.
+		const config = engine.getConfig();
+		const currentTurn = turnGrants;
+		const exactKey = ctx.mode === "tui" && ctx.hasUI && config.profile === "local" &&
+			check.lexicalPath === check.canonicalPath && !check.boundaryReason?.startsWith("Unable") &&
+			((event.toolName === "write" && typeof inputObj?.content === "string") ||
+				(event.toolName === "edit" && Array.isArray((event.input as { edits?: unknown }).edits)))
+			? createHash("sha256").update(JSON.stringify([
+				ctx.sessionManager.getSessionId(), ctx.cwd, event.toolName, check.canonicalPath, event.input,
+			])).digest("hex") : undefined;
+		if (!engine.getPolicyError() && !ctx.signal?.aborted) {
+			if (exactKey && turnGrants.get(exactKey) === config) {
+				engine.recordGrantReuse();
+				return undefined;
+			}
+			if (engine.hasSessionPathGrant(check.canonicalPath)) {
+				engine.recordGrantReuse();
+				return undefined;
 			}
 		}
 
@@ -367,7 +412,9 @@ export default function codexGuardianExtension(pi: ExtensionAPI): void {
 		}
 
 		const req: GuardianRequest = {
-			requestId: event.toolCallId,
+			// Include all edit/write arguments in the in-flight identity without sending them to the reviewer.
+			requestId: event.toolCallId && createHash("sha256")
+				.update(JSON.stringify([event.toolCallId, event.input])).digest("hex"),
 			source: "external-write",
 			surface: "external_directory_write",
 			toolName: event.toolName,
@@ -387,7 +434,7 @@ export default function codexGuardianExtension(pi: ExtensionAPI): void {
 			return { block: true, reason: formatGuardianDenialMessage(decision) };
 		}
 
-		// outcome === "defer-to-user" (manual /guardian user mode)
+		// Manual mode or an interactive review fallback.
 		if (!ctx.hasUI) {
 			return {
 				block: true,
@@ -395,26 +442,30 @@ export default function codexGuardianExtension(pi: ExtensionAPI): void {
 			};
 		}
 		const targetDir = dirname(check.canonicalPath);
-		const title = `External file write (${event.toolName})\n${check.canonicalPath}`;
-		const options =
-			targetDir && targetDir !== sep
-				? [
-						"Allow once",
-						`Allow writes under "${targetDir}/*" for this session`,
-						"Deny",
-					]
-				: ["Allow once", "Deny"];
+		const title = `${confirmationDetails(decision)}External file write (${event.toolName})\n${check.canonicalPath}`;
+		const allowExact = "Allow identical input for this file until next user message or turn end";
+		const options: string[] = ["Allow once"];
+		if (exactKey) options.push(allowExact);
+		if (targetDir && targetDir !== sep) {
+			options.push(`Allow writes under "${targetDir}/*" for this session`);
+		}
+		options.push(SESSION_ALLOW_FILE_LABEL, "Deny");
+		engine.recordPrompt();
 		const choice = await ctx.ui.select(title, options, {
 			signal: ctx.signal,
 			blockedKind: "permission",
 		});
 		const policyError = engine.getPolicyError();
 		if (policyError) return { block: true, reason: `[codex-guardian] ${policyError}` };
-		if (!choice || choice === "Deny") {
+		if (currentTurn !== turnGrants || config !== engine.getConfig() || ctx.signal?.aborted || !choice || !options.includes(choice) || choice === "Deny") {
 			return { block: true, reason: "User denied external file write." };
 		}
+		if (choice === allowExact && exactKey) turnGrants.set(exactKey, config);
+		if (choice === SESSION_ALLOW_FILE_LABEL) {
+			engine.recordSessionPathGrant(check.canonicalPath, false);
+		}
 		if (choice.startsWith("Allow writes under ")) {
-			sessionAllowedExternalWriteDirs.add(targetDir);
+			engine.recordSessionPathGrant(targetDir, true);
 		}
 		return undefined;
 	});
@@ -447,8 +498,8 @@ export default function codexGuardianExtension(pi: ExtensionAPI): void {
 		disposeAuthorizer = undefined;
 		unpublishGuardianService(activeSessionId, service);
 		activeSessionId = undefined;
+		clearTurn();
 		activeCtx = undefined;
-		sessionAllowedExternalWriteDirs.clear();
 		engine.resetSession();
 	});
 

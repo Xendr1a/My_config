@@ -27,6 +27,63 @@ return {
     "folke/snacks.nvim",
     priority = 1000,
     lazy = false,
+    init = function()
+      -- tmux may drop the underline color carrying Kitty's placement ID.
+      -- Snacks sets filetype=image just before allocating the full-size preview.
+      -- Isolate its image ID from both existing and future Markdown placements.
+      vim.api.nvim_create_autocmd("FileType", {
+        pattern = "image",
+        callback = function()
+          if not vim.env.TMUX then return end
+          local images = Snacks.image.image
+          images.clear()
+          vim.schedule(images.clear)
+        end,
+      })
+      vim.api.nvim_create_autocmd("FileType", {
+        pattern = "markdown",
+        callback = function(ev)
+          local buf = ev.buf
+          require("core.obsidian").attach(buf)
+          Snacks.image.terminal.detect(function()
+            if not vim.api.nvim_buf_is_loaded(buf) or vim.bo[buf].filetype ~= "markdown"
+              or vim.b[buf].snacks_image_attached or not Snacks.image.terminal.env().placeholders then
+              return
+            end
+            vim.b[buf].snacks_image_attached = true
+            -- Keep one listener per buffer. Snacks has no inline detach API.
+            local inline = Snacks.image.inline.new(buf)
+            local update = inline.update
+            local enabled = true
+            function inline:update()
+              if not enabled or not vim.api.nvim_buf_is_loaded(buf) then return end
+              -- Keep the previous image while the link is incomplete in Insert/Replace mode.
+              if vim.api.nvim_get_current_buf() == buf and vim.fn.mode():match("^[iR]") then return end
+              update(self)
+            end
+            -- Ctrl-C skips InsertLeave, but still emits ModeChanged.
+            vim.api.nvim_create_autocmd("ModeChanged", {
+              buffer = buf,
+              callback = function()
+                if vim.v.event.old_mode:match("^[iR]") and not vim.v.event.new_mode:match("^[iR]") then
+                  vim.schedule(function() inline:update() end)
+                end
+              end,
+            })
+            vim.keymap.set("n", "<leader>mi", function()
+              enabled = not enabled
+              if enabled then
+                inline:update()
+              else
+                Snacks.image.placement.clean(buf)
+                inline.imgs, inline.idx = {}, {}
+              end
+              vim.notify("Markdown images " .. (enabled and "on" or "off"))
+            end, { buffer = buf, desc = "Toggle Markdown images" })
+          end)
+        end,
+      })
+    end,
     opts = {
       bigfile = { enabled = true },
       bufdelete = { enabled = true },
@@ -59,6 +116,30 @@ return {
           { section = "keys", gap = 1, padding = 1 },
           { section = "startup" },
         },
+      },
+      image = {
+        enabled = true,
+        -- Obsidian links are relative to the vault, even in nested notes.
+        resolve = require("core.obsidian").resolve,
+        -- Attach only to Markdown via the FileType callback above.
+        doc = {
+          enabled = false,
+          max_width = 80,
+          max_height = 30,
+          auto_resize = true,
+          on_update_pre = function(placement)
+            -- Virtual lines share the text area with signs, numbers and indentation.
+            local width = 80
+            for _, win in ipairs(placement:wins()) do
+              local info = vim.fn.getwininfo(win)[1]
+              width = math.min(width, info.width - info.textoff - placement.opts.pos[2])
+            end
+            placement.opts.max_width = math.max(1, width)
+          end,
+          -- Put images below their editable links. Snacks expects a predicate here.
+          conceal = function() return false end,
+        },
+        math = { enabled = false },
       },
       indent = {
         enabled = true,

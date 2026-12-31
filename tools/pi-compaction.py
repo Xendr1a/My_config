@@ -8,6 +8,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import signal
 import stat
 import sys
 import tempfile
@@ -142,8 +143,7 @@ def configure(settings, windows, args):
     if args.summary:
         settings["mycfgContextSummary"] = args.summary
     if args.model:
-        window = windows.get(args.model)
-        if not valid_window(window):
+        if args.window is not None and not valid_window(args.window):
             raise ValueError("模型窗口不可用")
         compaction = mapping(settings.get("compaction", {}), "compaction")
         overrides = mapping(compaction.get("modelOverrides", {}), "modelOverrides")
@@ -151,6 +151,9 @@ def configure(settings, windows, args):
         if args.reset:
             overrides.pop(args.model, None)
         else:
+            window = windows.get(args.model)
+            if not valid_window(window):
+                raise ValueError("模型窗口不可用")
             percent, keep = args.budget
             if not 10 <= percent <= 95 or keep < 0 or budget(window, percent, keep)["keepRecentTokens"] != keep:
                 raise ValueError("触发比例应为 10–95，保留量不得超过触发点的一半")
@@ -168,10 +171,11 @@ def refresh(agent_dir, args):
         lock.mkdir(mode=0o700)
     try:
         # Pi's built-in and extension models need not appear in models.json.
-        if args.window is not None or (not args.model and (args.summary or args.auto or args.costs)):
+        is_non_magpie_reset = bool(args.reset and args.model and not args.model.startswith(f"{PROVIDER}/"))
+        if args.window is not None or is_non_magpie_reset or (not args.model and (args.summary or args.auto or args.costs)):
             original = read_config(settings_path) if settings_path.exists() else {}
             settings = json.loads(json.dumps(original))
-            configure(settings, {args.model: args.window}, args)
+            configure(settings, {args.model: args.window} if args.model else {}, args)
             if settings == original:
                 print("Pi 压缩配置已是最新。")
             elif apply:
@@ -184,12 +188,23 @@ def refresh(agent_dir, args):
         snapshot = catalog_path.stat()
         catalog = read_config(catalog_path)
         windows = catalog_windows(catalog)
-        migrate = windows.get(ASTRA) == 272_000
-        if migrate:
+        migrate_astra = windows.get(ASTRA) == 272_000
+        if migrate_astra:
             for row in catalog["providers"][PROVIDER]["models"]:
                 if row.get("type", "chat") == "chat" and f"{PROVIDER}/{row['id']}" == ASTRA:
                     row["contextWindow"] = windows[ASTRA] = 872_000
             print("Astra 272,000 → 872,000")
+        rainyun_grammar = 0
+        for row in catalog["providers"][PROVIDER]["models"]:
+            model_id = row.get("id")
+            compat = row.get("compat")
+            if (isinstance(model_id, str) and model_id.startswith("rainyun/")
+                    and isinstance(compat, dict) and compat.get("supportsOpenAIGrammarTools") is True):
+                compat["supportsOpenAIGrammarTools"] = False
+                rainyun_grammar += 1
+        if rainyun_grammar:
+            print(f"Rainyun 关闭 supportsOpenAIGrammarTools（{rainyun_grammar} 个模型）")
+        catalog_changed = migrate_astra or rainyun_grammar > 0
         if not any(map(valid_window, windows.values())):
             raise ValueError("Magpie 目录没有有效的 contextWindow，保留已有覆盖")
         original = read_config(settings_path)
@@ -205,12 +220,13 @@ def refresh(agent_dir, args):
             current = catalog_path.stat()
             if (snapshot.st_ino, snapshot.st_mtime_ns) != (current.st_ino, current.st_mtime_ns):
                 raise ValueError("模型目录已变化，请重新同步")
-            if migrate:
+            if catalog_changed:
                 write_settings(catalog_path, catalog)
-        if original == updated and not migrate:
+        if original == updated and not catalog_changed:
             print("Pi 压缩配置已是最新。")
         elif apply:
-            write_settings(settings_path, updated)
+            if original != updated:
+                write_settings(settings_path, updated)
             print("已更新 Pi 压缩配置。模型目录变化后请重启 Pi，使窗口和阈值一同更新。")
         else:
             print("预览完成。加 --apply 保存 Pi 压缩配置。")
@@ -220,6 +236,7 @@ def refresh(agent_dir, args):
 
 
 def main():
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     parser = argparse.ArgumentParser(description="生成 Pi 分档上下文压缩覆盖（install.sh --apply --pi 内部使用）")
     parser.add_argument("--apply", action="store_true", help="保存压缩设置并迁移 Astra 旧窗口，默认只预览")
     parser.add_argument("--agent-dir", type=Path, default=os.environ.get("PI_CODING_AGENT_DIR") or "~/.pi/agent")

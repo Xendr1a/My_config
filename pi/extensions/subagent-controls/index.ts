@@ -423,6 +423,8 @@ export default function subagentControlsExtension(pi: ExtensionAPI): void {
 		controlsConfig = loadControlsConfig(agentDir);
 	};
 
+	pi.events.on("conversation:control-settings", reloadControlsConfig);
+
 	// ---- Rich live subagent tool renderer ----
 	if (typeof pi.registerToolRenderer === "function") {
 		let cachedRenderers: ToolRenderers | undefined;
@@ -552,6 +554,13 @@ export default function subagentControlsExtension(pi: ExtensionAPI): void {
 		preview,
 		getControlsConfig: () => controlsConfig,
 		setControlsConfig: (next: SubagentControlsConfig) => {
+			if (
+				(controlsConfig.predictNext && !next.predictNext) ||
+				controlsConfig.predictionModel !== next.predictionModel ||
+				controlsConfig.predictionThinking !== next.predictionThinking
+			) {
+				pi.events.emit("conversation:hide-prediction", {});
+			}
 			controlsConfig = next;
 		},
 		reloadControlsConfig,

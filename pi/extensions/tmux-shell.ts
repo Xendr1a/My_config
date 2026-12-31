@@ -2,12 +2,19 @@ import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { formatGuardianDenialMessage } from "./codex-guardian/engine.ts";
-import { getGuardianService } from "./codex-guardian/service.ts";
+import { confirmationDetails, formatGuardianDenialMessage, redactSecrets } from "./codex-guardian/engine.ts";
+import { assessExternalWriteTarget } from "./codex-guardian/external-write-gate.ts";
+import {
+	getGuardianService,
+	guardianPromptStateChanged,
+	SESSION_ALLOW_COMMAND_NETWORK_LABEL,
+	SESSION_ALLOW_COMMAND_UNSANDBOXED_LABEL,
+	SESSION_ALLOW_CWD_LABEL,
+} from "./codex-guardian/service.ts";
 import {
 	buildInteractiveStartArgv,
 	detectBwrapPath,
-	STANDALONE_OFFLINE_CTFRUN_RE,
+	isStandaloneOfflineCtfrunCommand,
 } from "./shared/bwrap.ts";
 
 const TMUX_SOCKET = "pi-shell";
@@ -384,41 +391,66 @@ export default function tmuxShellExtension(pi: ExtensionAPI): void {
 				}
 
 				const id = sanitizeSessionName(params.name);
-				const cwd = params.cwd?.trim() || ctx.cwd;
+				let cwd = ctx.cwd;
+				let externalCwdNeedsReview = false;
+				let externalCwdReason: string | undefined;
+				if (params.cwd?.trim()) {
+					const cwdAssessment = assessExternalWriteTarget(params.cwd.trim(), ctx.cwd);
+					if (cwdAssessment.hardDenied) {
+						return {
+							content: [
+								{
+									type: "text",
+									text: `Blocked interactive_shell cwd (${cwdAssessment.canonicalPath}): ${cwdAssessment.hardDenyReason}`,
+								},
+							],
+							isError: true,
+						};
+					}
+					cwd = cwdAssessment.canonicalPath;
+					externalCwdNeedsReview = cwdAssessment.needsReview;
+					externalCwdReason = cwdAssessment.boundaryReason;
+				}
 				const cols = Math.max(40, Math.min(240, Math.round(params.cols ?? DEFAULT_COLS)));
 				const rows = Math.max(12, Math.min(100, Math.round(params.rows ?? DEFAULT_ROWS)));
 
 				let desiredSandbox: "workspace-write" | "workspace-write-net" | "host" = bwrapPath
 					? "workspace-write"
 					: "host";
-				if (!params.unsandboxed && STANDALONE_OFFLINE_CTFRUN_RE.test(cmd)) {
+				if (!params.unsandboxed && !externalCwdNeedsReview && isStandaloneOfflineCtfrunCommand(cmd)) {
 					desiredSandbox = "host";
-				} else if (params.unsandboxed) {
+				} else if (params.unsandboxed || externalCwdNeedsReview) {
 					const sessionId = ctx.sessionManager?.getSessionId?.();
 					const guardian = getGuardianService(sessionId);
 					let resolved = false;
+					let details = "";
 					if (guardian) {
 						const decision = await guardian.review(
 							{
-								source: "sandbox-explicit",
-								surface: "bash",
+								requestId: _toolCallId,
+								source: externalCwdNeedsReview && !params.unsandboxed ? "external-write" : "sandbox-explicit",
+								surface: externalCwdNeedsReview && !params.unsandboxed ? "external_directory_write" : "bash",
 								toolName: "interactive_shell",
 								command: cmd,
-								value: cmd,
+								value: externalCwdNeedsReview && !params.unsandboxed ? cwd : cmd,
 								justification: params.justification,
 								cwd,
 								sandboxMode: bwrapPath ? "workspace-write" : "off",
+								evidence: externalCwdNeedsReview
+									? [{ label: "requested_cwd", text: `${cwd} (${externalCwdReason ?? "outside workspace"})` }]
+									: undefined,
 							},
 							ctx,
 							signal,
 						);
-						if (decision.outcome === "allow-net") {
+						if (decision.outcome === "defer-to-user") details = confirmationDetails(decision);
+						if (decision.outcome === "allow-net" && !externalCwdNeedsReview) {
 							desiredSandbox = bwrapPath ? "workspace-write-net" : "host";
 							resolved = true;
 						} else if (decision.outcome === "allow") {
-							desiredSandbox = "host";
+							desiredSandbox = params.unsandboxed ? "host" : bwrapPath ? "workspace-write" : "host";
 							resolved = true;
-						} else if (decision.outcome === "deny") {
+						} else if (decision.outcome === "deny" || decision.outcome === "allow-net") {
 							return {
 								content: [{ type: "text", text: formatGuardianDenialMessage(decision) }],
 								isError: true,
@@ -431,31 +463,54 @@ export default function tmuxShellExtension(pi: ExtensionAPI): void {
 								content: [
 									{
 										type: "text",
-										text: "Unsandboxed interactive_shell requires interactive approval (no UI available).",
+										text: "Escalated interactive_shell requires interactive approval (no UI available).",
 									},
 								],
 								isError: true,
 							};
 						}
-						const reason = params.justification?.trim() ? ` — ${params.justification.trim()}` : "";
+						const reason = params.justification?.trim() ? ` — ${redactSecrets(params.justification.trim())}` : "";
+						const cwdNote = externalCwdNeedsReview ? `\ncwd: ${cwd}` : "";
+						const options = externalCwdNeedsReview && !params.unsandboxed
+							? ["Allow sandboxed session in external cwd", SESSION_ALLOW_CWD_LABEL, "Deny"]
+							: [
+									"Allow with network only (keep file sandbox)",
+									"Allow unsandboxed on host",
+									...(externalCwdNeedsReview ? [] : [SESSION_ALLOW_COMMAND_NETWORK_LABEL]),
+									SESSION_ALLOW_COMMAND_UNSANDBOXED_LABEL,
+									"Deny",
+								];
+						const configBefore = guardian?.getConfig();
+						guardian?.recordPrompt?.();
 						const choice = await ctx.ui.select(
-							`Interactive shell escalation${reason}\n$ ${cmd.slice(0, 80)}`,
-							[
-								"Allow with network only (keep file sandbox)",
-								"Allow unsandboxed on host",
-								"Deny",
-							],
+							`${details}Interactive shell escalation${reason}${cwdNote}\n$ ${redactSecrets(cmd)}`,
+							options,
 							{ signal, blockedKind: "permission" },
 						);
-						if (!choice || choice === "Deny") {
+						if (signal?.aborted || !choice || !options.includes(choice) || choice === "Deny" ||
+							guardianPromptStateChanged(guardian, configBefore, sessionId,
+								ctx.sessionManager?.getSessionId?.())) {
 							return {
-								content: [{ type: "text", text: "User denied unsandboxed interactive_shell session." }],
+								content: [{ type: "text", text: "User denied escalated interactive_shell session." }],
 								isError: true,
 							};
 						}
-						desiredSandbox = choice.startsWith("Allow with network") && bwrapPath
-							? "workspace-write-net"
-							: "host";
+						if (externalCwdNeedsReview && !params.unsandboxed) {
+							if (choice === SESSION_ALLOW_CWD_LABEL) {
+								guardian?.recordSessionPathGrant?.(cwd, false);
+							}
+							desiredSandbox = bwrapPath ? "workspace-write" : "host";
+						} else if (choice === SESSION_ALLOW_COMMAND_NETWORK_LABEL) {
+							guardian?.recordSessionCommandGrant?.(cmd, cwd, "allow-net");
+							desiredSandbox = bwrapPath ? "workspace-write-net" : "host";
+						} else if (choice === SESSION_ALLOW_COMMAND_UNSANDBOXED_LABEL) {
+							guardian?.recordSessionCommandGrant?.(cmd, cwd, "allow");
+							desiredSandbox = "host";
+						} else {
+							desiredSandbox = choice.startsWith("Allow with network") && bwrapPath
+								? "workspace-write-net"
+								: "host";
+						}
 					}
 				}
 
@@ -467,6 +522,18 @@ export default function tmuxShellExtension(pi: ExtensionAPI): void {
 				);
 
 				const startRes = await runTmux([
+					"start-server",
+					";",
+					"set-option",
+					"-g",
+					"remain-on-exit",
+					"on",
+					";",
+					"set-option",
+					"-g",
+					"history-limit",
+					"5000",
+					";",
 					"new-session",
 					"-d",
 					"-s",
@@ -486,19 +553,6 @@ export default function tmuxShellExtension(pi: ExtensionAPI): void {
 						isError: true,
 					};
 				}
-				await runTmux([
-					"set-option",
-					"-t",
-					id,
-					"remain-on-exit",
-					"on",
-					";",
-					"set-option",
-					"-t",
-					id,
-					"history-limit",
-					"5000",
-				]);
 
 				sessions.set(id, { id, command: cmd, cwd, sandbox: effectiveSandbox, startedAt: Date.now() });
 
