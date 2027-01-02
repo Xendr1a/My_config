@@ -505,7 +505,9 @@ def main(tmp):
     assert os.access(executable, os.X_OK) and (lib_dir / "display.py").is_file()
     assert not (lib_dir / "kanshi_config.py").exists() and not (lib_dir / "layout.py").exists()
     assert os.access(home / ".local/bin/mycfg-display", os.X_OK)
-    assert os.access(home / ".local/bin/mycfg-display-gui", os.X_OK)
+    assert not (home / ".local/bin/mycfg-display-gui").exists()
+    assert not (home / ".local/share/applications/mycfg-display.desktop").exists()
+    assert not (home / ".local/lib/mycfg-display/gui.py").exists()
     assert (home / ".local/lib/mycfg-display/backend.py").is_file()
     assert (home / ".local/share/mycfg-display/default-profiles.json").is_file()
     assert (home / ".config/hypr/monitors.lua").read_text().count("mycfg-display") >= 2

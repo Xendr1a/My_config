@@ -36,9 +36,9 @@ keyboard_focus = "exclusive"
 [[panel]]
 id = "displays"
 entry = "display-panel.luau"
-width = 500
+width = 440
 height = "content"
-max_height = 900
+max_height = 820
 placement = "floating"
 position = "top_right"
 open_near_click = true

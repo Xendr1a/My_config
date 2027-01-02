@@ -7,7 +7,6 @@
 local tr = noctalia.tr
 local strings = require("./i18n.luau")
 local HELPER = noctalia.expandPath("~/.local/bin/mycfg-display")
-local GUI_HELPER = noctalia.expandPath("~/.local/bin/mycfg-display-gui")
 local PANEL_ID = "xendr1a/mycfg-desktop:displays"
 local DRAG_TYPE = "mycfg-monitor"
 local PREVIEW_SECONDS = 20
@@ -34,6 +33,7 @@ local message, messageError = nil, false
 local pending = nil
 local pendingRemaining = 0
 local dirty = false
+local advancedOpen = false
 local deleteConfirm = nil
 local saveName, saveLabel = "", ""
 local saveEpoch = 0
@@ -485,23 +485,6 @@ local function submitSaveProfile()
     end)
 end
 
-local function openFullManager(targetPage)
-    local argv = { GUI_HELPER }
-    if type(targetPage) == "string" and targetPage ~= "" then
-        table.insert(argv, "--page")
-        table.insert(argv, targetPage)
-    end
-    noctalia.runAsync(argv, function(result)
-        if result.exitCode ~= 0 and not result.timedOut then
-            local text = noctalia.string.trim(result.stderr or "")
-            if text == "" then
-                text = tr("gui.error")
-            end
-            noctalia.notifyError(tr("panel.title"), text)
-        end
-    end, 8000)
-end
-
 -- ── Draft interactions ──────────────────────────────────────────────────────
 
 local function referencePortFor(port)
@@ -652,7 +635,7 @@ end
 
 -- ── Visual layout map ───────────────────────────────────────────────────────
 
-local function buildMap(specs, width, height, interactive)
+local function buildMap(specs, width, height, interactive, hideLabels)
     local boxes = {}
     local mirroredTargets = {}
     for _, output in ipairs(outputs()) do
@@ -700,13 +683,14 @@ local function buildMap(specs, width, height, interactive)
         maxX = math.max(maxX, box.x + box.w)
         maxY = math.max(maxY, box.y + box.h)
     end
-    local pad = interactive and 8 or 5
+    local compact = hideLabels == true
+    local pad = interactive and 8 or (compact and 2 or 5)
     local totalW = math.max(1, maxX - minX)
     local totalH = math.max(1, maxY - minY)
     local scale = math.min(math.max(1, width - 2 * pad) / totalW, math.max(1, height - 2 * pad) / totalH)
 
-    local minTileW = interactive and 46 or 20
-    local minTileH = interactive and 24 or 12
+    local minTileW = interactive and 46 or (compact and 6 or 20)
+    local minTileH = interactive and 24 or (compact and 4 or 12)
     local items = {}
     for _, box in ipairs(boxes) do
         local itemW = math.max(minTileW, box.w * scale)
@@ -781,17 +765,17 @@ local function buildMap(specs, width, height, interactive)
                 local tileChildren = {
                     ui.label({
                         text = labelText,
-                        fontSize = 10,
+                        fontSize = 9,
                         fontWeight = "bold",
                         color = "on_surface",
                         maxLines = 1,
                     }),
                 }
-                if item.h >= 36 then
+                if item.h >= 32 then
                     table.insert(tileChildren, ui.label({
                         text = string.format("%d×%d", modeWidth, modeHeight),
-                        fontSize = 8,
-                        color = isSelected and "on_surface" or "on_surface_variant",
+                        fontSize = 7,
+                        color = "on_surface_variant",
                         maxLines = 1,
                     }))
                 end
@@ -799,14 +783,13 @@ local function buildMap(specs, width, height, interactive)
                     key = "map-" .. item.name,
                     width = math.floor(item.w + 0.5),
                     height = math.floor(item.h + 0.5),
-                    fill = isSelected and "primary/0.28" or "surface_container_high/0.85",
-                    border = isSelected and "primary" or "outline_variant/0.70",
-                    borderWidth = isSelected and 2 or 1,
+                    fill = isSelected and "primary/0.10" or "surface_container_high/0.55",
+                    border = isSelected and "primary/0.50" or "outline_variant/0.40",
+                    borderWidth = 1,
                     radius = 6,
                     align = "center",
                     justify = "center",
                     paddingH = 3,
-                    tooltip = tr("layout.select", { name = item.name }),
                     onClick = function()
                         if selectedPort ~= item.name then
                             selectedPort = item.name
@@ -817,25 +800,27 @@ local function buildMap(specs, width, height, interactive)
                 }, tileChildren)
             else
                 local shortName = item.name:match("^[^-]+") or item.name
-                tile = ui.column({
-                    width = math.floor(item.w + 0.5),
-                    height = math.floor(item.h + 0.5),
-                    fill = item.name == selectedPort and "primary/0.28" or "surface_container_high/0.80",
-                    border = "outline_variant/0.50",
-                    borderWidth = 1,
-                    radius = 4,
-                    align = "center",
-                    justify = "center",
-                    paddingH = 1,
-                }, {
-                    ui.label({
+                local tileChildren = {}
+                if hideLabels ~= true then
+                    table.insert(tileChildren, ui.label({
                         text = shortName,
                         fontSize = 7,
                         fontWeight = "bold",
                         color = "on_surface",
                         maxLines = 1,
-                    }),
-                })
+                    }))
+                end
+                tile = ui.column({
+                    width = math.floor(item.w + 0.5),
+                    height = math.floor(item.h + 0.5),
+                    fill = compact and "on_surface_variant/0.42" or (item.name == selectedPort and "primary/0.10" or "surface_container_high/0.50"),
+                    border = compact and "on_surface/0.16" or "outline_variant/0.30",
+                    borderWidth = 1,
+                    radius = compact and 2 or 4,
+                    align = "center",
+                    justify = "center",
+                    paddingH = compact and 0 or 1,
+                }, tileChildren)
             end
             table.insert(cell, tile)
             table.insert(cols, ui.column({ gap = 0, align = "start" }, cell))
@@ -850,10 +835,10 @@ local function buildMap(specs, width, height, interactive)
         height = height,
         align = "center",
         justify = "center",
-        fill = "surface_container/0.18",
-        border = "outline_variant/0.38",
+        fill = compact and "surface_container_high/0.25" or "surface_container/0.10",
+        border = "outline_variant/0.28",
         borderWidth = 1,
-        radius = 10,
+        radius = compact and 5 or 10,
     }, {
         ui.column({ gap = 0, align = "center" }, rowNodes),
     })
@@ -863,23 +848,22 @@ end
 
 local function badge(text, color)
     return ui.row({
-        fill = (color or "on_surface_variant") .. "/0.14",
+        fill = (color or "on_surface_variant") .. "/0.10",
         radius = 999,
-        paddingH = 7,
-        paddingV = 2,
+        paddingH = 6,
+        paddingV = 1,
         align = "center",
     }, {
         ui.label({
             text = text,
             fontSize = 9,
-            fontWeight = "bold",
             color = color or "on_surface_variant",
         }),
     })
 end
 
 local function heading(text, subtitle)
-    local children = { ui.label({ text = text, fontSize = 13, fontWeight = "bold", color = "on_surface" }) }
+    local children = { ui.label({ text = text, fontSize = 12, fontWeight = "bold", color = "on_surface" }) }
     if type(subtitle) == "string" and subtitle ~= "" then
         table.insert(children, ui.label({ text = subtitle, fontSize = 10, color = "on_surface_variant", maxLines = 2 }))
     end
@@ -887,21 +871,21 @@ local function heading(text, subtitle)
 end
 
 local function field(label, control)
-    return ui.column({ gap = 4, flexGrow = 1, align = "stretch" }, {
-        ui.label({ text = label, fontSize = 10, color = "on_surface_variant" }),
+    return ui.column({ gap = 3, flexGrow = 1, align = "stretch" }, {
+        ui.label({ text = label, fontSize = 9, color = "on_surface_variant" }),
         control,
     })
 end
 
 local function sectionBox(children, gapValue, paddingValue)
     return ui.column({
-        gap = gapValue or 8,
+        gap = gapValue or 7,
         align = "stretch",
-        fill = "surface_container/0.22",
-        border = "outline_variant/0.42",
+        fill = "surface_container/0.12",
+        border = "outline_variant/0.25",
         borderWidth = 1,
-        radius = 12,
-        padding = paddingValue or 10,
+        radius = 10,
+        padding = paddingValue or 8,
     }, children)
 end
 
@@ -909,25 +893,23 @@ local function headerBar()
     local activeLabel = type(data) == "table" and strings.active_profile(data) or tr("profile.custom")
     local statusText = tr("status.loading")
     if type(data) == "table" then
-        local enabled = enabledCount()
-        local connected = #outputs()
-        local version = type(data.hyprland) == "string" and data.hyprland ~= "" and (" · Hyprland " .. data.hyprland) or ""
-        statusText = tr("panel.status_connected", { connected = tostring(connected), enabled = tostring(enabled) }) .. version
+        statusText = tr("panel.status_connected", {
+            connected = tostring(#outputs()),
+            enabled = tostring(enabledCount()),
+        })
     end
-    return ui.row({ gap = 8, align = "center" }, {
-        ui.glyph({ name = "device-desktop", size = 20, color = "primary" }),
-        ui.column({ gap = 0, flexGrow = 1 }, {
-            ui.label({ text = tr("panel.title"), fontSize = 18, fontWeight = "bold", color = "on_surface" }),
-            ui.label({ text = statusText, fontSize = 10, color = "on_surface_variant", maxLines = 1 }),
-        }),
+    return ui.row({ gap = 6, align = "center" }, {
+        ui.glyph({ name = "device-desktop", size = 15, color = "on_surface_variant" }),
+        ui.label({ text = tr("panel.title"), fontSize = 14, fontWeight = "bold", color = "on_surface" }),
+        ui.label({ text = statusText, fontSize = 9, color = "on_surface_variant", flexGrow = 1, maxLines = 1 }),
         ui.row({
-            fill = "primary/0.14",
+            fill = "surface_container_high/0.45",
             radius = 999,
-            paddingH = 8,
-            paddingV = 3,
+            paddingH = 7,
+            paddingV = 2,
             align = "center",
         }, {
-            ui.label({ text = activeLabel, fontSize = 10, fontWeight = "bold", color = "primary", maxLines = 1 }),
+            ui.label({ text = activeLabel, fontSize = 9, color = "on_surface_variant", maxLines = 1 }),
         }),
         ui.button({
             glyph = "refresh",
@@ -953,12 +935,14 @@ end
 
 local function tabs()
     local function tabButton(id, label, glyph)
-        return ui.button({
-            text = label,
-            glyph = glyph,
-            flexGrow = 1,
-            controlSize = "sm",
-            variant = page == id and "primary" or "ghost",
+        return ui.row({
+            key = "tab-" .. id,
+            gap = 4,
+            align = "center",
+            paddingH = 8,
+            paddingV = 3,
+            radius = 7,
+            fill = page == id and "surface_container_high/0.55" or "surface_container/0.0",
             onClick = function()
                 if page ~= id then
                     page = id
@@ -966,14 +950,22 @@ local function tabs()
                     render()
                 end
             end,
+        }, {
+            ui.glyph({ name = glyph, size = 12, color = page == id and "on_surface" or "on_surface_variant" }),
+            ui.label({
+                text = label,
+                fontSize = 11,
+                fontWeight = page == id and "bold" or "normal",
+                color = page == id and "on_surface" or "on_surface_variant",
+            }),
         })
     end
     return ui.row({
-        gap = 4,
+        gap = 2,
         align = "center",
-        fill = "surface_container/0.24",
-        radius = 10,
-        padding = 3,
+        fill = "surface_container/0.10",
+        radius = 8,
+        padding = 2,
     }, {
         tabButton("displays", tr("tab.displays"), "layout-grid"),
         tabButton("profiles", tr("tab.profiles"), "stack-2"),
@@ -993,13 +985,13 @@ local function messageLine()
     return ui.row({
         gap = 6,
         align = "start",
-        fill = (messageError and "error" or "primary") .. "/0.10",
+        fill = (messageError and "error" or "surface_container_high") .. "/0.10",
         radius = 8,
         paddingH = 8,
-        paddingV = 5,
+        paddingV = 4,
     }, {
-        ui.glyph({ name = messageError and "alert-triangle" or "info-circle", size = 12, color = messageError and "error" or "primary" }),
-        ui.label({ text = message, fontSize = 10, color = messageError and "error" or "on_surface", flexGrow = 1, maxLines = 3 }),
+        ui.glyph({ name = messageError and "alert-triangle" or "info-circle", size = 12, color = messageError and "error" or "on_surface_variant" }),
+        ui.label({ text = message, fontSize = 9, color = messageError and "error" or "on_surface", flexGrow = 1, maxLines = 3 }),
     })
 end
 
@@ -1012,19 +1004,19 @@ local function pendingBanner()
     pendingRemaining = remaining
     local progress = math.max(0, math.min(1, remaining / timeout))
     return ui.column({
-        gap = 6,
+        gap = 4,
         align = "stretch",
-        fill = "primary/0.12",
-        border = "primary/0.45",
+        fill = "surface_container/0.16",
+        border = "primary/0.28",
         borderWidth = 1,
-        radius = 10,
-        padding = 10,
+        radius = 9,
+        padding = 8,
     }, {
-        ui.row({ gap = 8, align = "center" }, {
-            ui.glyph({ name = "clock", size = 15, color = "primary" }),
+        ui.row({ gap = 6, align = "center" }, {
+            ui.glyph({ name = "clock", size = 13, color = "primary" }),
             ui.label({
                 text = tr("pending.title", { seconds = tostring(remaining) }),
-                fontSize = 12,
+                fontSize = 10,
                 fontWeight = "bold",
                 color = "on_surface",
                 flexGrow = 1,
@@ -1032,14 +1024,14 @@ local function pendingBanner()
             }),
             ui.button({
                 text = tr("action.revert"),
-                variant = "outline",
+                variant = "ghost",
                 controlSize = "sm",
                 enabled = not busy,
                 onClick = function() cancelPreview() end,
             }),
             ui.button({
                 text = tr("action.keep"),
-                variant = "primary",
+                variant = "secondary",
                 controlSize = "sm",
                 enabled = not busy,
                 onClick = function() confirmPreview() end,
@@ -1047,14 +1039,14 @@ local function pendingBanner()
         }),
         ui.progress({
             progress = progress,
-            fill = "primary",
-            track = "outline_variant/0.45",
+            fill = "primary/0.80",
+            track = "outline_variant/0.35",
             radius = 3,
-            height = 3,
+            height = 2,
         }),
         ui.label({
             text = tr("pending.note"),
-            fontSize = 9,
+            fontSize = 8,
             color = "on_surface_variant",
             maxLines = 2,
         }),
@@ -1069,32 +1061,32 @@ local function dropZone(value, glyphName, width, height)
         onDrop = "onDisplaysDrop",
         width = width,
         height = height,
-        radius = 8,
-        fill = "surface_container/0.16",
-        border = "outline_variant/0.45",
+        radius = 6,
+        fill = "surface_container/0.08",
+        border = "outline_variant/0.25",
         borderWidth = 1,
         align = "center",
         justify = "center",
         expandOnDrag = true,
-        hitSlop = 12,
+        hitSlop = 10,
     }, {
-        ui.glyph({ name = glyphName, size = 14, color = "on_surface_variant" }),
+        ui.glyph({ name = glyphName, size = 11, color = "on_surface_variant" }),
     })
 end
 
 local function layoutSection()
-    local mapWidth, mapHeight = 336, 132
+    local mapWidth, mapHeight = 158, 104
     local map = buildMap(draft, mapWidth, mapHeight, true)
     local arrangement
     if enabledCount() >= 2 then
-        arrangement = ui.column({ gap = 4, align = "center" }, {
-            dropZone("above", "chevron-up", mapWidth, 22),
-            ui.row({ gap = 4, align = "center", justify = "center" }, {
-                dropZone("left", "chevron-left", 30, mapHeight),
+        arrangement = ui.column({ gap = 3, align = "center" }, {
+            dropZone("above", "chevron-up", mapWidth, 14),
+            ui.row({ gap = 3, align = "center", justify = "center" }, {
+                dropZone("left", "chevron-left", 16, mapHeight),
                 map,
-                dropZone("right", "chevron-right", 30, mapHeight),
+                dropZone("right", "chevron-right", 16, mapHeight),
             }),
-            dropZone("below", "chevron-down", mapWidth, 22),
+            dropZone("below", "chevron-down", mapWidth, 14),
         })
     else
         arrangement = ui.row({ gap = 0, align = "center", justify = "center" }, { map })
@@ -1123,114 +1115,157 @@ local function layoutSection()
                     statusText = statusText .. tr("monitor.mirror_suffix")
                 end
             end
-            local rowChildren = {
+            table.insert(monitorRows, ui.row({
+                key = "monitor-row-" .. output.name,
+                gap = 4,
+                align = "center",
+                fill = isSelected and "primary/0.07" or "surface_container/0.08",
+                border = isSelected and "primary/0.28" or "outline_variant/0.18",
+                borderWidth = 1,
+                radius = 7,
+                paddingH = 4,
+                paddingV = 3,
+                onClick = function()
+                    if selectedPort ~= output.name then
+                        selectedPort = output.name
+                        deleteConfirm = nil
+                        render()
+                    end
+                end,
+            }, {
                 ui.dragSource({
                     key = "grip-" .. output.name,
                     dragType = DRAG_TYPE,
                     payload = output.name,
                     previewAncestor = 1,
                     liftFromLayout = true,
-                    width = 22,
-                    height = 22,
+                    width = 18,
+                    height = 18,
                     align = "center",
                     justify = "center",
                     tooltip = tr("layout.drag_tip"),
                 }, {
-                    ui.glyph({ name = "grip-vertical", size = 13, color = "on_surface_variant" }),
+                    ui.glyph({ name = "grip-vertical", size = 11, color = "on_surface_variant" }),
                 }),
-                ui.button({
-                    text = output.name,
-                    glyph = "device-desktop",
-                    variant = isSelected and "secondary" or "ghost",
-                    contentAlign = "start",
-                    controlSize = "sm",
-                    flexGrow = 1,
-                    tooltip = output.label or output.name,
-                    onClick = function()
-                        if selectedPort ~= output.name then
-                            selectedPort = output.name
-                            deleteConfirm = nil
-                            render()
-                        end
-                    end,
+                ui.column({ gap = 0, flexGrow = 1, align = "start" }, {
+                    ui.label({
+                        text = output.name,
+                        fontSize = 10,
+                        fontWeight = "bold",
+                        color = "on_surface",
+                        maxLines = 1,
+                    }),
+                    ui.label({
+                        text = statusText,
+                        fontSize = 8,
+                        color = "on_surface_variant",
+                        maxLines = 1,
+                    }),
                 }),
-                ui.label({
-                    text = statusText,
-                    fontSize = 10,
-                    color = "on_surface_variant",
-                    maxLines = 1,
-                }),
-            }
-            table.insert(monitorRows, ui.row({
-                key = "monitor-row-" .. output.name,
-                gap = 6,
-                align = "center",
-                fill = isSelected and "primary/0.10" or "surface_container/0.14",
-                border = isSelected and "primary/0.38" or "outline_variant/0.25",
-                borderWidth = 1,
-                radius = 8,
-                paddingH = 6,
-                paddingV = 3,
-            }, rowChildren))
+            }))
         end
     end
 
     local selectedSpec = selectedPort and draft[selectedPort] or nil
     local canArrange = selectedSpec ~= nil and selectedSpec.enabled and selectedSpec.mirror == nil
         and referencePortFor(selectedPort) ~= nil and not busy and pending == nil
-    local directionRow = ui.row({ gap = 5, align = "center" }, {
+    local directionRow = ui.row({ gap = 2, align = "center" }, {
         ui.label({
             text = selectedPort and tr("layout.move", { name = selectedPort }) or tr("layout.select_display"),
-            fontSize = 10,
+            fontSize = 8,
             color = "on_surface_variant",
             flexGrow = 1,
+            maxLines = 1,
         }),
-        ui.button({ glyph = "chevron-up", controlSize = "sm", enabled = canArrange, tooltip = tr("layout.tip_above"), onClick = function() placeRelative(selectedPort, "above") end }),
-        ui.button({ glyph = "chevron-left", controlSize = "sm", enabled = canArrange, tooltip = tr("layout.tip_left"), onClick = function() placeRelative(selectedPort, "left") end }),
-        ui.button({ glyph = "chevron-right", controlSize = "sm", enabled = canArrange, tooltip = tr("layout.tip_right"), onClick = function() placeRelative(selectedPort, "right") end }),
-        ui.button({ glyph = "chevron-down", controlSize = "sm", enabled = canArrange, tooltip = tr("layout.tip_below"), onClick = function() placeRelative(selectedPort, "below") end }),
+        ui.button({ glyph = "chevron-up", variant = "ghost", controlSize = "sm", enabled = canArrange, tooltip = tr("layout.tip_above"), onClick = function() placeRelative(selectedPort, "above") end }),
+        ui.button({ glyph = "chevron-left", variant = "ghost", controlSize = "sm", enabled = canArrange, tooltip = tr("layout.tip_left"), onClick = function() placeRelative(selectedPort, "left") end }),
+        ui.button({ glyph = "chevron-right", variant = "ghost", controlSize = "sm", enabled = canArrange, tooltip = tr("layout.tip_right"), onClick = function() placeRelative(selectedPort, "right") end }),
+        ui.button({ glyph = "chevron-down", variant = "ghost", controlSize = "sm", enabled = canArrange, tooltip = tr("layout.tip_below"), onClick = function() placeRelative(selectedPort, "below") end }),
     })
 
     local children = {
-        ui.row({ gap = 8, align = "center" }, {
-            heading(tr("layout.title"), tr("layout.hint")),
-            ui.button({
-                text = tr("action.reset"),
-                variant = "ghost",
-                controlSize = "sm",
-                glyph = "refresh",
-                enabled = dirty and not busy and pending == nil,
-                tooltip = tr("action.reset_tip"),
-                onClick = function()
-                    syncDraftFromLive()
-                    dirty = false
-                    setMessage(nil, false)
-                    render()
-                end,
-            }),
-            ui.button({
-                text = tr("action.preview_layout"),
-                variant = "primary",
-                controlSize = "sm",
-                glyph = "check",
-                enabled = dirty and not busy and pending == nil,
-                tooltip = pending and tr("action.preview_blocked_tip") or tr("action.preview_tip"),
-                onClick = function() applyLayoutPreview() end,
-            }),
+        ui.row({ gap = 4, align = "center" }, {
+            ui.label({ text = tr("layout.title"), fontSize = 11, fontWeight = "bold", color = "on_surface" }),
+            ui.label({ text = tr("layout.compact_hint"), fontSize = 8, color = "on_surface_variant", flexGrow = 1, maxLines = 1 }),
         }),
         arrangement,
-        ui.column({ gap = 4, align = "stretch" }, monitorRows),
+        ui.column({ gap = 3, align = "stretch" }, monitorRows),
         directionRow,
     }
     if #mirrorRows > 0 then
         table.insert(children, ui.label({
             text = tr("layout.mirror_line", { rows = table.concat(mirrorRows, " · ") }),
-            fontSize = 10,
+            fontSize = 8,
             color = "on_surface_variant",
             maxLines = 2,
         }))
     end
-    return sectionBox(children)
+    return ui.column({ gap = 5, align = "stretch" }, children)
+end
+
+local function quickProfiles()
+    local profiles = type(data) == "table" and type(data.profiles) == "table" and data.profiles or {}
+    local cells = {}
+    for index, profile in ipairs(profiles) do
+        if index > 6 then
+            break
+        end
+        local active = profile.active == true
+        local available = profile.available ~= false
+        local label = strings.profile_label(profile.name, profile.label)
+        table.insert(cells, ui.row({
+            key = "quick-profile-" .. profile.name,
+            flexGrow = 1,
+            gap = 4,
+            align = "center",
+            fill = active and "primary/0.06" or "surface_container/0.08",
+            border = active and "primary/0.28" or "outline_variant/0.16",
+            borderWidth = 1,
+            radius = 7,
+            paddingH = 4,
+            paddingV = 3,
+            opacity = available and 1 or 0.55,
+            onClick = function()
+                if available and not busy and pending == nil then
+                    applyProfilePreview(profile.name, label)
+                end
+            end,
+        }, {
+            buildMap(profile.layout or {}, 30, 20, false, true),
+            ui.label({
+                text = label,
+                fontSize = 9,
+                color = active and "on_surface" or "on_surface_variant",
+                flexGrow = 1,
+                maxLines = 1,
+            }),
+        }))
+    end
+    local rows = {}
+    for index = 1, #cells, 2 do
+        local pair = { cells[index] }
+        if cells[index + 1] ~= nil then
+            table.insert(pair, cells[index + 1])
+        end
+        table.insert(rows, ui.row({ gap = 5, align = "stretch" }, pair))
+    end
+    return ui.column({ gap = 4, align = "stretch" }, {
+        ui.row({ gap = 4, align = "center" }, {
+            ui.label({ text = tr("profiles.title"), fontSize = 10, fontWeight = "bold", color = "on_surface_variant", flexGrow = 1 }),
+            ui.button({
+                glyph = "adjustments-horizontal",
+                variant = "ghost",
+                controlSize = "sm",
+                tooltip = tr("profiles.title"),
+                onClick = function()
+                    page = "profiles"
+                    deleteConfirm = nil
+                    render()
+                end,
+            }),
+        }),
+        ui.column({ gap = 5, align = "stretch" }, rows),
+    })
 end
 
 local function selectedMonitorEditor()
@@ -1286,10 +1321,22 @@ local function selectedMonitorEditor()
         rotationLabels[index] = tr(item.key)
     end
 
-    local enableRow = ui.row({ gap = 8, align = "center" }, {
-        heading(output.name, output.label or output.description or ""),
-        badge(output.is_internal and tr("monitor.builtin") or tr("monitor.external"), output.is_internal and "tertiary" or "on_surface_variant"),
-        ui.label({ text = tr("monitor.enabled"), fontSize = 10, color = "on_surface_variant" }),
+    local detail = output.label or output.description or ""
+    local monitorKind = output.is_internal and tr("monitor.builtin") or tr("monitor.external")
+    if detail ~= "" then
+        monitorKind = monitorKind .. " · " .. detail
+    end
+    local enableRow = ui.row({ gap = 6, align = "center", flexGrow = 1 }, {
+        ui.column({ gap = 0, flexGrow = 1, align = "start" }, {
+            ui.label({ text = output.name, fontSize = 12, fontWeight = "bold", color = "on_surface", maxLines = 1 }),
+            ui.label({
+                text = monitorKind,
+                fontSize = 8,
+                color = "on_surface_variant",
+                maxLines = 1,
+            }),
+        }),
+        ui.label({ text = tr("monitor.enabled"), fontSize = 9, color = "on_surface_variant" }),
         ui.toggle({
             key = "toggle-enabled-" .. port,
             checked = spec.enabled == true,
@@ -1450,51 +1497,93 @@ local function selectedMonitorEditor()
 
     local xValue = tonumber(spec.x) or 0
     local yValue = tonumber(spec.y) or 0
-    local positionRow = ui.row({ gap = 5, align = "center" }, {
-        ui.label({ text = tr("field.position"), fontSize = 10, color = "on_surface_variant" }),
-        ui.spacer({ flexGrow = 1 }),
-        ui.button({ glyph = "minus", controlSize = "sm", enabled = not busy and pending == nil, tooltip = tr("pos.left"), onClick = function() nudge(port, -16, 0) end }),
-        ui.label({ text = "X " .. tostring(xValue), fontSize = 10, fontWeight = "bold", color = "on_surface" }),
-        ui.button({ glyph = "plus", controlSize = "sm", enabled = not busy and pending == nil, tooltip = tr("pos.right"), onClick = function() nudge(port, 16, 0) end }),
-        ui.spacer({ width = 6 }),
-        ui.button({ glyph = "minus", controlSize = "sm", enabled = not busy and pending == nil, tooltip = tr("pos.up"), onClick = function() nudge(port, 0, -16) end }),
-        ui.label({ text = "Y " .. tostring(yValue), fontSize = 10, fontWeight = "bold", color = "on_surface" }),
-        ui.button({ glyph = "plus", controlSize = "sm", enabled = not busy and pending == nil, tooltip = tr("pos.down"), onClick = function() nudge(port, 0, 16) end }),
-        ui.button({ text = "0,0", controlSize = "sm", variant = "ghost", enabled = not busy and pending == nil, tooltip = tr("pos.center"), onClick = function() centerPort(port) end }),
+    local positionRow = ui.column({ gap = 2, align = "stretch" }, {
+        ui.row({ gap = 3, align = "center" }, {
+            ui.label({ text = "X", fontSize = 9, color = "on_surface_variant", width = 10 }),
+            ui.button({ glyph = "minus", variant = "ghost", controlSize = "sm", enabled = not busy and pending == nil, tooltip = tr("pos.left"), onClick = function() nudge(port, -16, 0) end }),
+            ui.label({ text = tostring(xValue), fontSize = 9, fontWeight = "bold", color = "on_surface", flexGrow = 1, textAlign = "center" }),
+            ui.button({ glyph = "plus", variant = "ghost", controlSize = "sm", enabled = not busy and pending == nil, tooltip = tr("pos.right"), onClick = function() nudge(port, 16, 0) end }),
+        }),
+        ui.row({ gap = 3, align = "center" }, {
+            ui.label({ text = "Y", fontSize = 9, color = "on_surface_variant", width = 10 }),
+            ui.button({ glyph = "minus", variant = "ghost", controlSize = "sm", enabled = not busy and pending == nil, tooltip = tr("pos.up"), onClick = function() nudge(port, 0, -16) end }),
+            ui.label({ text = tostring(yValue), fontSize = 9, fontWeight = "bold", color = "on_surface", flexGrow = 1, textAlign = "center" }),
+            ui.button({ glyph = "plus", variant = "ghost", controlSize = "sm", enabled = not busy and pending == nil, tooltip = tr("pos.down"), onClick = function() nudge(port, 0, 16) end }),
+            ui.button({ text = "0,0", controlSize = "sm", variant = "ghost", enabled = not busy and pending == nil, tooltip = tr("pos.center"), onClick = function() centerPort(port) end }),
+        }),
     })
 
-    return sectionBox({
-        ui.row({ gap = 8, align = "center" }, {
-            ui.glyph({ name = "device-desktop", size = 16, color = selectedPort == port and "primary" or "on_surface_variant" }),
+    local children = {
+        ui.row({ gap = 6, align = "center" }, {
+            ui.glyph({ name = "device-desktop", size = 14, color = "on_surface_variant" }),
             enableRow,
         }),
-        ui.row({ gap = 10, align = "start" }, {
+        ui.separator({ spacing = 1, color = "outline_variant/0.22" }),
+        ui.row({ gap = 6, align = "start" }, {
             field(tr("field.resolution"), resolutionSelect),
+        }),
+        ui.row({ gap = 6, align = "start" }, {
             field(tr("field.refresh"), refreshSelect),
         }),
-        ui.row({ gap = 10, align = "start" }, {
+        ui.row({ gap = 6, align = "start" }, {
             field(tr("field.rotation"), rotationSelect),
-            ui.column({ gap = 4, flexGrow = 1, align = "stretch" }, {
-                ui.label({ text = tr("monitor.mirror_to"), fontSize = 10, color = "on_surface_variant" }),
-                mirrorSelect,
-            }),
         }),
-        ui.row({ gap = 10, align = "center" }, {
-            scaleSlider,
-        }),
-        vrrToggle,
-        ui.separator({ spacing = 2, color = "outline_variant/0.35" }),
-        positionRow,
-    })
+        scaleSlider,
+    }
+    table.insert(children, ui.row({
+        key = "advanced-" .. port,
+        gap = 4,
+        align = "center",
+        paddingV = 2,
+        onClick = function()
+            advancedOpen = not advancedOpen
+            render()
+        end,
+    }, {
+        ui.glyph({ name = advancedOpen and "chevron-up" or "chevron-down", size = 11, color = "on_surface_variant" }),
+        ui.label({ text = tr(advancedOpen and "action.less" or "action.more"), fontSize = 9, color = "on_surface_variant", flexGrow = 1, maxLines = 1 }),
+    }))
+    if advancedOpen then
+        table.insert(children, field(tr("monitor.mirror_to"), mirrorSelect))
+        table.insert(children, vrrToggle)
+        table.insert(children, ui.separator({ spacing = 1, color = "outline_variant/0.22" }))
+        table.insert(children, ui.label({ text = tr("field.position"), fontSize = 9, color = "on_surface_variant" }))
+        table.insert(children, positionRow)
+    end
+
+    return ui.column({
+        gap = 7,
+        align = "stretch",
+        flexGrow = 1,
+        fill = "surface_container/0.12",
+        border = "outline_variant/0.25",
+        borderWidth = 1,
+        radius = 10,
+        padding = 8,
+    }, children)
 end
 
 local function displayPage()
-    local children = { layoutSection() }
+    local left = ui.column({ width = 200, gap = 8, align = "stretch" }, {
+        layoutSection(),
+        quickProfiles(),
+    })
     local editor = selectedMonitorEditor()
-    if editor ~= nil then
-        table.insert(children, editor)
-    end
-    return children
+    local right = editor or ui.column({
+        flexGrow = 1,
+        padding = 16,
+        align = "center",
+        justify = "center",
+        fill = "surface_container/0.08",
+        border = "outline_variant/0.22",
+        borderWidth = 1,
+        radius = 10,
+    }, {
+        ui.label({ text = tr("layout.select_display"), fontSize = 10, color = "on_surface_variant" }),
+    })
+    return {
+        ui.row({ gap = 10, align = "start", flexGrow = 1 }, { left, right }),
+    }
 end
 
 local function profileCard(profile)
@@ -1523,7 +1612,7 @@ local function profileCard(profile)
         local displayLabel = strings.profile_label(profile.name, profile.label)
         table.insert(actions, ui.button({
             text = tr("action.apply"),
-            variant = active and "secondary" or "outline",
+            variant = active and "outline" or "ghost",
             controlSize = "sm",
             enabled = available and not busy and pending == nil,
             tooltip = available and tr("profiles.apply_tip", { label = displayLabel })
@@ -1558,16 +1647,16 @@ local function profileCard(profile)
 
     return ui.column({
         key = "profile-" .. profile.name,
-        gap = 6,
-        fill = active and "primary/0.08" or "surface_container/0.18",
-        border = active and "primary/0.38" or "outline_variant/0.35",
+        gap = 5,
+        fill = active and "primary/0.05" or "surface_container/0.10",
+        border = active and "primary/0.28" or "outline_variant/0.22",
         borderWidth = 1,
-        radius = 10,
-        padding = 8,
-        opacity = available and 1 or 0.78,
+        radius = 9,
+        padding = 7,
+        opacity = available and 1 or 0.70,
     }, {
-        ui.row({ gap = 10, align = "center" }, {
-            buildMap(profile.layout or {}, 88, 50, false),
+        ui.row({ gap = 8, align = "center" }, {
+            buildMap(profile.layout or {}, 76, 44, false),
             ui.column({ gap = 2, flexGrow = 1 }, {
                 ui.row({ gap = 5, align = "center" }, {
                     ui.label({
@@ -1603,22 +1692,13 @@ end
 local function profilePage()
     local children = {}
     local currentLabel = type(data) == "table" and strings.active_profile(data) or nil
-    children[1] = ui.row({ gap = 8, align = "center" }, {
-        heading(tr("profiles.title"), currentLabel and tr("profiles.active", { label = currentLabel }) or tr("profiles.title")),
-        ui.button({
-            text = tr("action.full_manager"),
-            glyph = "adjustments-horizontal",
-            variant = "ghost",
-            controlSize = "sm",
-            onClick = function() openFullManager("profiles") end,
-        }),
-    })
+    children[1] = heading(tr("profiles.title"), currentLabel and tr("profiles.active", { label = currentLabel }) or tr("profiles.title"))
     for _, profile in ipairs((type(data) == "table" and data.profiles) or {}) do
         table.insert(children, profileCard(profile))
     end
 
     children[#children + 1] = sectionBox({
-        ui.label({ text = tr("profiles.save_title"), fontSize = 12, fontWeight = "bold", color = "on_surface" }),
+        ui.label({ text = tr("profiles.save_title"), fontSize = 11, fontWeight = "bold", color = "on_surface" }),
         ui.label({
             text = tr("profiles.save_desc"),
             fontSize = 10,
@@ -1646,7 +1726,7 @@ local function profilePage()
             }),
             ui.button({
                 text = tr("action.save"),
-                variant = "primary",
+                variant = "outline",
                 controlSize = "sm",
                 enabled = not busy and pending == nil,
                 onClick = function() submitSaveProfile() end,
@@ -1660,41 +1740,40 @@ local function footer()
     local daemon = type(data) == "table" and data.daemon or nil
     local daemonRunning = type(daemon) == "table" and daemon.running == true
     local daemonText = daemonRunning and tr("daemon.running") or tr("daemon.stopped")
-    return ui.row({
-        gap = 8,
-        align = "center",
-        paddingH = 8,
-        paddingV = 5,
-        fill = "surface_container/0.20",
-        border = "outline_variant/0.30",
-        borderWidth = 1,
-        radius = 9,
-    }, {
+    local children = {
         ui.glyph({
             name = daemonRunning and "circle-check" or "alert-triangle",
-            size = 13,
-            color = daemonRunning and "primary" or "error",
+            size = 11,
+            color = daemonRunning and "on_surface_variant" or "error",
         }),
-        ui.label({ text = daemonText, fontSize = 10, color = "on_surface_variant", flexGrow = 1, maxLines = 1 }),
-        ui.button({
-            text = tr("action.preview"),
-            glyph = "check",
-            variant = dirty and "primary" or "ghost",
+        ui.label({ text = daemonText, fontSize = 9, color = "on_surface_variant", flexGrow = 1, maxLines = 1 }),
+    }
+    if page == "displays" then
+        table.insert(children, ui.button({
+            text = tr("action.reset"),
+            glyph = "refresh",
+            variant = "ghost",
             controlSize = "sm",
-            visible = page == "displays",
+            enabled = dirty and not busy and pending == nil,
+            tooltip = tr("action.reset_tip"),
+            onClick = function()
+                syncDraftFromLive()
+                dirty = false
+                setMessage(nil, false)
+                render()
+            end,
+        }))
+        table.insert(children, ui.button({
+            text = tr("action.preview_layout"),
+            glyph = "check",
+            variant = dirty and "secondary" or "ghost",
+            controlSize = "sm",
             enabled = dirty and not busy and pending == nil,
             tooltip = tr("layout.preview_tip"),
             onClick = function() applyLayoutPreview() end,
-        }),
-        ui.button({
-            text = tr("action.advanced_gui"),
-            glyph = "adjustments-horizontal",
-            variant = "ghost",
-            controlSize = "sm",
-            tooltip = tr("action.full_manager"),
-            onClick = function() openFullManager(page == "profiles" and "profiles" or nil) end,
-        }),
-    })
+        }))
+    end
+    return ui.row({ gap = 6, align = "center", paddingH = 2 }, children)
 end
 
 render = function()
@@ -1732,10 +1811,10 @@ render = function()
         table.insert(children, ui.scroll({ key = "loading", flexGrow = 1, gap = 8 }, loadingChildren))
     else
         local content = page == "profiles" and profilePage() or displayPage()
-        table.insert(children, ui.scroll({ key = page, flexGrow = 1, gap = 9 }, content))
+        table.insert(children, ui.scroll({ key = page, flexGrow = 1, gap = 8 }, content))
     end
     table.insert(children, footer())
-    panel.render(ui.column({ flexGrow = 1, clip = true, padding = 14, gap = 9 }, children))
+    panel.render(ui.column({ flexGrow = 1, clip = true, padding = 12, gap = 8 }, children))
 end
 
 function update()
@@ -1764,6 +1843,7 @@ function onOpen(context)
     pending = nil
     pendingRemaining = 0
     dirty = false
+    advancedOpen = false
     deleteConfirm = nil
     saveName, saveLabel = "", ""
     saveEpoch += 1

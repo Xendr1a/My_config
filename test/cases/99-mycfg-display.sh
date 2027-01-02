@@ -5,12 +5,12 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../lib/base-test.sh"
 require_command python3
 [[ -x /usr/bin/python3 ]] || fail '系统 python3 可用'
 
-# Static syntax check for every new module (system python has GI for gui.py).
+# Static syntax check for every backend/CLI module (the GUI lives in the Noctalia plugin).
 /usr/bin/python3 -B - "$ROOT" <<'PY' || fail 'mycfg-display Python 模块静态语法检查'
 import sys
 from pathlib import Path
 root = Path(sys.argv[1])
-files = [root / "local/bin/mycfg-display", root / "local/bin/mycfg-display-gui",
+files = [root / "local/bin/mycfg-display",
          *sorted((root / "local/lib/mycfg-display").glob("*.py")),
          root / "local/lib/mycfg-desktop/display.py",
          root / "test/lib/fake-hyprctl-display.py"]
@@ -26,9 +26,6 @@ mkdir -p "$tmp/bin" "$tmp/config/hypr" "$tmp/state" "$tmp/run"
 cp "$ROOT/hypr/monitors.lua" "$tmp/config/hypr/monitors.lua"
 cp "$ROOT/test/lib/fake-hyprctl-display.py" "$tmp/bin/hyprctl"
 chmod +x "$tmp/bin/hyprctl"
-REAL_WAYLAND="${WAYLAND_DISPLAY:-}"
-REAL_XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-}"
-REAL_PATH="$PATH"
 export HOME="$tmp/home"
 mkdir -p "$HOME"
 export XDG_CONFIG_HOME="$tmp/config"
@@ -514,25 +511,3 @@ print("boot workspace normalization ok")
 PY
 pass 'mycfg-display 核心逻辑、布局、方案、预览回滚、热插拔测试'
 
-# Optional GUI startup smoke test under a real Wayland session (never changes layout).
-if [[ -n "$REAL_WAYLAND" && -n "$REAL_XDG_RUNTIME_DIR" ]] && /usr/bin/python3 -c 'import gi; gi.require_version("Gtk","4.0"); gi.require_version("Adw","1"); from gi.repository import Gtk, Adw' 2>/dev/null; then
-  smoke=$(mktemp -d)
-  env -u MYCFG_HYPRCTL_BIN -u MYCFG_DISPLAY_FAKE_STATE -u MYCFG_DISPLAY_SOCKET2 \
-      WAYLAND_DISPLAY="$REAL_WAYLAND" XDG_RUNTIME_DIR="$REAL_XDG_RUNTIME_DIR" PATH="$REAL_PATH" \
-      HOME="$smoke/home" XDG_CONFIG_HOME="$smoke/config" XDG_STATE_HOME="$smoke/state" \
-      XDG_DATA_HOME="$smoke/data" MYCFG_DISPLAY_NO_NOTIFY=1 \
-      timeout 4 "$ROOT/local/bin/mycfg-display-gui" >"$smoke/gui.log" 2>&1 &
-  gui_pid=$!
-  sleep 2
-  if ! kill -0 "$gui_pid" 2>/dev/null && ! wait "$gui_pid" 2>/dev/null; then
-    fail 'mycfg-display-gui 启动冒烟' "$(head -20 "$smoke/gui.log")"
-  fi
-  wait "$gui_pid" 2>/dev/null || true
-  if grep -qiE 'Traceback|Error' "$smoke/gui.log"; then
-    fail 'mycfg-display-gui 启动冒烟' "$(head -20 "$smoke/gui.log")"
-  fi
-  rm -rf "$smoke"
-  pass 'mycfg-display-gui 在真实 Wayland 会话启动冒烟（无窗口操作、不改布局）'
-else
-  skip 'mycfg-display-gui 在真实 Wayland 会话启动冒烟' '无 Wayland 会话或 GI/GTK4/Libadwaita'
-fi

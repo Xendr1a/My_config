@@ -1,6 +1,6 @@
 --!nonstrict
 -- Bar widget for Hyprland displays. All state and control live in mycfg-display;
--- this widget only renders a compact summary and opens the display panel.
+-- this widget stays a quiet icon + current-profile label and opens the panel.
 
 local tr = noctalia.tr
 local strings = require("./i18n.luau")
@@ -17,10 +17,6 @@ local function renderWidget()
     local connected = type(summary) == "table" and tonumber(summary.connected) or monitors
     local pending = type(summary) == "table" and summary.pending == true
 
-    local text = active or tr("bar.default")
-    if active ~= nil and monitors ~= nil then
-        text = tr("bar.label", { profile = active, count = tostring(monitors) })
-    end
     local detail = active and tr("bar.tooltip", { profile = active, connected = tostring(connected or 0) })
         or tr("bar.tooltip_default")
     if pending then
@@ -30,8 +26,8 @@ local function renderWidget()
     local children = {
         ui.glyph({
             name = pending and "clock" or (type(summary) == "table" and summary.icon or "device-desktop"),
-            size = 15,
-            color = pending and "primary" or "on_surface",
+            size = 14,
+            color = pending and "primary" or "on_surface_variant",
         }),
     }
 
@@ -44,19 +40,18 @@ local function renderWidget()
         }))
     else
         table.insert(children, ui.label({
-            text = text,
-            fontSize = 11,
-            fontWeight = "bold",
-            color = "on_surface",
+            text = active or tr("bar.default"),
+            fontSize = 10,
+            color = active and "on_surface_variant" or "on_surface",
             maxLines = 1,
         }))
     end
 
     local container = barWidget.isVertical() and ui.column or ui.row
     barWidget.render(container({
-        gap = 5,
+        gap = 4,
         align = "center",
-        paddingH = 4,
+        paddingH = 2,
         paddingV = 2,
         tooltip = detail,
     }, children))
@@ -109,6 +104,6 @@ function onConfigChanged()
     renderWidget()
 end
 
-noctalia.setUpdateInterval(15000)
+noctalia.setUpdateInterval(30000)
 renderWidget()
 update()

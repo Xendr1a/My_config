@@ -229,7 +229,7 @@ def _watcher_alive(pid):
 
 
 def recover_pending(log=None, spawn=True):
-    """Called by CLI/GUI/daemon at startup: restore expired previews, or re-arm a dead watcher."""
+    """Called by CLI/daemon at startup: restore expired previews, or re-arm a dead watcher."""
     log = log or make_logger(quiet=True)
     pending = read_pending()
     if not pending:
@@ -253,7 +253,7 @@ def recover_pending(log=None, spawn=True):
 
 
 def rollback_watch(token, log=None):
-    """Foreground watcher process; independent of the GUI process."""
+    """Foreground watcher process; independent of the panel/CLI process."""
     log = log or make_logger(quiet=True)
     handled = False
     while True:

@@ -47,23 +47,27 @@ assert "mycfg-display daemon --ensure" in hyprland_lua
 launcher = (root / "noctalia/plugins/mycfg-desktop/launcher.luau").read_text(encoding="utf-8")
 assert "display-status" in launcher and "docked-dp" not in launcher
 panel = (root / "noctalia/plugins/mycfg-desktop/panel.luau").read_text(encoding="utf-8")
-assert "mycfg-display-gui" in panel and "docked-dp" not in panel
+assert "mycfg-display-gui" not in panel and "docked-dp" not in panel
 bar = (root / "noctalia/plugins/mycfg-desktop/display-bar.luau").read_text(encoding="utf-8")
 assert "barWidget.render" in bar and "xendr1a/mycfg-desktop:displays" in bar
-assert 'tr("bar.label"' in bar
+assert 'tr("bar.tooltip"' in bar and "on_surface_variant" in bar
 display_panel = (root / "noctalia/plugins/mycfg-desktop/display-panel.luau").read_text(encoding="utf-8")
 assert "onDisplaysDrop" in display_panel and "apply-layout" in display_panel and "--json" in display_panel
-assert 'tr("pending.title"' in display_panel and "mycfg-display-gui" in display_panel
+assert 'tr("pending.title"' in display_panel and "mycfg-display-gui" not in display_panel
+assert "openFullManager" not in display_panel and "advanced_gui" not in display_panel
+assert "quickProfiles" in display_panel and "advancedOpen" in display_panel and 'tr("action.more"' in display_panel
 display_shortcut = (root / "noctalia/plugins/mycfg-desktop/display-shortcut.luau").read_text(encoding="utf-8")
 assert 'tr("shortcut.label"' in display_shortcut and "togglePanel" in display_shortcut
 assert '"xendr1a/mycfg-desktop:displays-shortcut"' in (root / "noctalia/config.toml").read_text(encoding="utf-8")
 cli = root / "local/bin/mycfg-desktop"
 assert cli.stat().st_mode & 0o111
-assert "display-gui" in cli.read_text(encoding="utf-8")
-for path in ("local/bin/mycfg-display", "local/bin/mycfg-display-gui"):
-    assert (root / path).is_file() and (root / path).stat().st_mode & 0o111
-for module in ("backend", "layout", "profiles", "rollback", "hotplug", "config", "log", "cli", "gui"):
+assert "display-gui" not in cli.read_text(encoding="utf-8")
+assert (root / "local/bin/mycfg-display").is_file() and (root / "local/bin/mycfg-display").stat().st_mode & 0o111
+assert not (root / "local/bin/mycfg-display-gui").exists()
+assert not (root / "local/share/applications/mycfg-display.desktop").exists()
+for module in ("backend", "layout", "profiles", "rollback", "hotplug", "config", "log", "cli"):
     assert (root / f"local/lib/mycfg-display/{module}.py").is_file(), module
+assert not (root / "local/lib/mycfg-display/gui.py").exists()
 PY
 pass 'mycfg-display 默认方案、Lua 集成与 Noctalia 插件引用一致'
 if command -v noctalia >/dev/null 2>&1; then

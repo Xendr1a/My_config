@@ -116,11 +116,9 @@ local/bin/hmcl-bin	~/.local/bin/hmcl-bin	user	HMCL 的 java/xwayland 包装
 local/bin/mailsend	~/.local/bin/mailsend	user	命令行发信：复用 Thunderbird 凭据（password / Gmail XOAUTH2），不落明文密码
 local/bin/mycfg-desktop	~/.local/bin/mycfg-desktop	user	桌面管理命令入口（Hyprland 显示状态/切换委托 mycfg-display、Portal 只读检查、默认应用与维护）
 local/lib/mycfg-desktop/	~/.local/lib/mycfg-desktop/	user	桌面管理实现（显示命令委托 mycfg-display、Portal 检查、默认应用与维护检查）	mirror
-local/bin/mycfg-display	~/.local/bin/mycfg-display	user	Hyprland 多显示器管理 CLI：状态、布局方案、预览回滚、热插拔守护与诊断
-local/bin/mycfg-display-gui	~/.local/bin/mycfg-display-gui	user	Hyprland 多显示器可视化设置界面（GTK4/Libadwaita）
-local/lib/mycfg-display/	~/.local/lib/mycfg-display/	user	mycfg-display 实现（Display Discovery/Controller、Layout Engine、Profile Manager、Rollback 独立 watcher、Hotplug/开机 workspace 归一化、Config、GUI）	mirror
+local/bin/mycfg-display	~/.local/bin/mycfg-display	user	Hyprland 多显示器管理 CLI/后端：状态、布局方案、预览回滚、热插拔守护与诊断，供 Noctalia 插件调用
+local/lib/mycfg-display/	~/.local/lib/mycfg-display/	user	mycfg-display 实现（Display Discovery/Controller、Layout Engine、Profile Manager、Rollback 独立 watcher、Hotplug/开机 workspace 归一化、Config）	mirror
 local/share/mycfg-display/default-profiles.json	~/.local/share/mycfg-display/default-profiles.json	user	默认布局方案与热插拔策略种子（首次运行时生成 ~/.config/mycfg-display/profiles.json）
-local/share/applications/mycfg-display.desktop	~/.local/share/applications/mycfg-display.desktop	user	桌面应用菜单入口：Displays（mycfg-display-gui）
 micmute-led/micmute-led-sync.sh	~/.local/bin/micmute-led-sync.sh	user	麦克风静音 LED 同步脚本
 micmute-led/micmute-led-sync.service	~/.config/systemd/user/micmute-led-sync.service	user	对应 user 服务
 micmute-led/90-micmute-led.rules	/etc/udev/rules.d/90-micmute-led.rules	root	LED 文件权限

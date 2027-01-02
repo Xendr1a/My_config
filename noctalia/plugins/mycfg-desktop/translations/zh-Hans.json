@@ -19,15 +19,15 @@
     "delete": "删除",
     "cancel": "取消",
     "save": "保存",
-    "full_manager": "完整管理",
-    "advanced_gui": "高级设置",
     "delete_profile": "删除方案",
     "preview_tip": "预览当前草稿布局 20 秒，超时自动恢复",
     "preview_blocked_tip": "请先确认或恢复当前预览",
     "reset_tip": "放弃草稿修改并重新读取实时布局",
     "refresh_tip": "刷新实时显示状态",
     "close_tip": "关闭",
-    "delete_tip": "删除这个方案"
+    "delete_tip": "删除这个方案",
+    "more": "更多设置",
+    "less": "收起设置"
   },
   "status": {
     "loading": "正在读取显示器…",
@@ -58,8 +58,7 @@
     "builtin_reserved": "内置方案名已保留，请换一个名称。",
     "keep_one": "至少保留一台启用的显示器。",
     "enable_first": "“{name}”已关闭，请先启用。",
-    "need_second": "请先启用另一台显示器，才能调整相对位置。",
-    "gui_failed": "无法打开高级显示器管理界面"
+    "need_second": "请先启用另一台显示器，才能调整相对位置。"
   },
   "layout": {
     "title": "布局",
@@ -76,7 +75,8 @@
     "tip_left": "放到左侧",
     "tip_right": "放到右侧",
     "tip_below": "放到下方",
-    "preview_tip": "预览草稿布局 20 秒，超时自动恢复"
+    "preview_tip": "预览草稿布局 20 秒，超时自动恢复",
+    "compact_hint": "拖动排列"
   },
   "monitor": {
     "builtin": "内置屏",
@@ -160,8 +160,5 @@
     "label": "{profile} · {count} 屏",
     "default": "显示器",
     "desktop": "桌面"
-  },
-  "gui": {
-    "error": "无法打开高级显示器管理界面"
   }
 }

@@ -38,24 +38,6 @@ def detect_active(outputs=None):
     return profiles.detect_active(store, monitors)
 
 
-def open_gui():
-    import subprocess
-    import shutil
-    binary = shutil.which("mycfg-display-gui")
-    if not binary:
-        fallback = Path(__file__).resolve().parent.parent.parent / "bin/mycfg-display-gui"
-        if fallback.exists():
-            binary = str(fallback)
-    if not binary:
-        raise Problem("mycfg-display-gui not installed")
-    try:
-        subprocess.Popen([binary], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, start_new_session=True)
-    except OSError as error:
-        raise Problem(f"Could not open display manager: {error}") from error
-    return {"message": "Opened display manager"}
-
-
 def active_workspace_layout():
     try:
         raw = run("hyprctl", "activeworkspace", "-j", timeout=IPC_TIMEOUT)

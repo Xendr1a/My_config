@@ -19,15 +19,15 @@
     "delete": "Delete",
     "cancel": "Cancel",
     "save": "Save",
-    "full_manager": "Full manager",
-    "advanced_gui": "Advanced GUI",
     "delete_profile": "Delete profile",
     "preview_tip": "Preview this draft for 20 seconds with automatic rollback",
     "preview_blocked_tip": "Confirm or revert the current preview first",
     "reset_tip": "Discard draft changes and reload the live layout",
     "refresh_tip": "Refresh live display state",
     "close_tip": "Close",
-    "delete_tip": "Delete profile"
+    "delete_tip": "Delete profile",
+    "more": "More settings",
+    "less": "Less settings"
   },
   "status": {
     "loading": "Reading displays…",
@@ -58,8 +58,7 @@
     "builtin_reserved": "Built-in profile names are reserved; choose another name.",
     "keep_one": "Keep at least one display enabled.",
     "enable_first": "{name} is disabled; enable it first.",
-    "need_second": "Enable another display first to arrange relative positions.",
-    "gui_failed": "Could not open the advanced display manager"
+    "need_second": "Enable another display first to arrange relative positions."
   },
   "layout": {
     "title": "Layout",
@@ -76,7 +75,8 @@
     "tip_left": "Place left of the other display",
     "tip_right": "Place right of the other display",
     "tip_below": "Place below the other display",
-    "preview_tip": "Preview draft layout for 20 seconds"
+    "preview_tip": "Preview draft layout for 20 seconds",
+    "compact_hint": "Drag to arrange"
   },
   "monitor": {
     "builtin": "Built-in",
@@ -160,8 +160,5 @@
     "label": "{profile} · {count}",
     "default": "Displays",
     "desktop": "Desktop"
-  },
-  "gui": {
-    "error": "Could not open the advanced display manager"
   }
 }
