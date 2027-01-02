@@ -58,12 +58,61 @@ def detect_hypr_profile(monitors):
     return "mobile"
 
 
+def apply_lua_monitor(monitors, expr):
+    match = re.search(r'output\s*=\s*"([^"]+)"', expr)
+    if not match:
+        sys.exit(f"unexpected hl.monitor output: {expr}")
+    name = match.group(1)
+    item = next((m for m in monitors if m.get("name") == name), None)
+    if item is None:
+        item = {"name": name, "width": 0, "height": 0, "refreshRate": 0.0,
+                "scale": 1.0, "x": 0, "y": 0, "vrr": False, "disabled": True,
+                "transform": 0, "mirrorOf": "none", "availableModes": []}
+        monitors.append(item)
+    if re.search(r'disabled\s*=\s*true', expr):
+        item["disabled"] = True
+        return
+    item["disabled"] = False
+    mode = re.search(r'mode\s*=\s*"([^"]+)"', expr)
+    if mode and mode.group(1) != "preferred":
+        parsed = re.match(r'^(\d+)x(\d+)@([0-9.]+)$', mode.group(1))
+        if parsed:
+            w, h, r = int(parsed.group(1)), int(parsed.group(2)), float(parsed.group(3))
+            best = None
+            for raw in item.get("availableModes", []):
+                mm = re.match(r'^(\d+)x(\d+)@([0-9.]+)Hz$', raw)
+                if mm and int(mm.group(1)) == w and int(mm.group(2)) == h and abs(float(mm.group(3)) - r) <= 0.5:
+                    best = (w, h, float(mm.group(3)))
+                    break
+            if best is None:
+                best = (w, h, r)
+            item["width"], item["height"], item["refreshRate"] = best
+    pos = re.search(r'position\s*=\s*"(-?\d+)x(-?\d+)"', expr)
+    if pos:
+        item["x"], item["y"] = int(pos.group(1)), int(pos.group(2))
+    scale = re.search(r'scale\s*=\s*([0-9]+(?:\.[0-9]+)?)', expr)
+    if scale:
+        item["scale"] = float(scale.group(1))
+    transform = re.search(r'transform\s*=\s*(\d+)', expr)
+    if transform:
+        item["transform"] = int(transform.group(1))
+    mirror = re.search(r'mirror\s*=\s*"([^"]+)"', expr)
+    item["mirrorOf"] = mirror.group(1) if mirror else "none"
+    vrr = re.search(r'vrr\s*=\s*([0-9]+)', expr)
+    if vrr:
+        item["vrr"] = vrr.group(1) in ("1", "2")
+
+
 if name == "hyprctl":
     if (fixture / "hyprctl-failure").exists():
         sys.exit("hyprland socket unavailable")
     state = fixture / "monitors.json"
     if args == ["monitors", "all", "-j"]:
         print(state.read_text())
+    elif args == ["version"]:
+        print("Hyprland 0.57.2 (fake)")
+    elif args == ["configerrors"]:
+        print("")
     elif args == ["activeworkspace", "-j"]:
         if (fixture / "activeworkspace-failure").exists():
             sys.exit("activeworkspace unavailable")
@@ -77,19 +126,12 @@ if name == "hyprctl":
             sys.exit("eval rejected")
         expr = args[1]
         monitors = json.loads(state.read_text())
-        if expr == 'require("monitors").cycle()':
-            by_name = {item["name"]: item for item in monitors}
-            if "DP-1" in by_name:
-                candidates = ("docked-dp1", "docked-dp1-dual")
-            elif "DP-2" in by_name:
-                candidates = ("docked-dp2", "docked-dp2-external")
-            else:
-                candidates = ("mobile",)
-            current = detect_hypr_profile(monitors)
-            target = candidates[(candidates.index(current) + 1) % len(candidates)] if current in candidates else candidates[0]
-            apply_hypr_profile(monitors, target)
+        if expr.startswith("hl.monitor("):
+            apply_lua_monitor(monitors, expr)
+        elif expr == 'require("monitors").cycle()':
+            sys.exit("legacy monitors Lua should not be invoked")
         elif match := re.fullmatch(r'require\("monitors"\)\.apply\("([a-z0-9-]+)"\)', expr):
-            apply_hypr_profile(monitors, match[1])
+            sys.exit("legacy monitors Lua should not be invoked")
         else:
             sys.exit(f"unexpected hyprctl eval: {expr}")
         staged = state.with_suffix(".next")

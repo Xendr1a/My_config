@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "active": null,
+  "internal_prefixes": ["eDP-", "LVDS-", "DSI-"],
+  "hotplug": {
+    "enabled": true,
+    "on_external_connected": "extend",
+    "on_external_disconnected": "laptop",
+    "debounce_ms": 800,
+    "fallback_poll_seconds": 60
+  },
+  "profiles": {
+    "laptop": {
+      "label": "Laptop",
+      "description": "Built-in display only",
+      "kind": "internal-only",
+      "builtin": true,
+      "overrides": {}
+    },
+    "external": {
+      "label": "External",
+      "description": "External display only",
+      "kind": "external-only",
+      "builtin": true,
+      "overrides": {}
+    },
+    "extend": {
+      "label": "Extend",
+      "description": "External display on the left, built-in on the right",
+      "kind": "extend",
+      "builtin": true,
+      "overrides": {}
+    },
+    "mirror": {
+      "label": "Mirror",
+      "description": "Mirror all displays onto the primary output",
+      "kind": "mirror",
+      "builtin": true,
+      "overrides": {}
+    },
+    "custom": {
+      "label": "Custom",
+      "description": "Saved custom layout",
+      "kind": "fixed",
+      "builtin": true,
+      "overrides": {},
+      "outputs": {}
+    }
+  }
+}

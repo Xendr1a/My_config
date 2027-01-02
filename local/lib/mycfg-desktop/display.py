@@ -1,158 +1,134 @@
-import json
+"""Compatibility layer: mycfg-desktop display-* delegates to the mycfg-display Hyprland engine."""
+import sys
 from pathlib import Path
 
 from storage import Problem, run
 
+_DISPLAY_LIB = Path(__file__).resolve().parent.parent / "mycfg-display"
+if str(_DISPLAY_LIB) not in sys.path:
+    sys.path.insert(0, str(_DISPLAY_LIB))
+
+import backend  # noqa: E402
+import config  # noqa: E402
+import profiles  # noqa: E402
+from config import Problem as DisplayProblem  # noqa: E402
 
 IPC_TIMEOUT = 2
 
-_PROFILES_META = json.loads((Path(__file__).resolve().parent / "profiles.json").read_text(encoding="utf-8"))
-PROFILES = {name: spec["label"] for name, spec in _PROFILES_META["profiles"].items()}
-TOPOLOGY_PROFILES = {topo: tuple(names) for topo, names in _PROFILES_META["topologies"].items()}
+
+def _wrap(callable_):
+    """Translate mycfg-display errors into the desktop CLI's Problem type."""
+    try:
+        return callable_()
+    except DisplayProblem as error:
+        raise Problem(str(error)) from error
 
 
 def connected():
-    try:
-        raw = json.loads(run("hyprctl", "monitors", "all", "-j", timeout=IPC_TIMEOUT).stdout)
-    except ValueError as error:
-        raise Problem("Hyprland returned unrecognized monitor data") from error
-    if not isinstance(raw, list):
-        raise Problem("Hyprland returned unrecognized monitor data")
-    outputs = []
-    for item in raw:
-        if not isinstance(item, dict) or not isinstance(item.get("name"), str) or not item["name"]:
-            raise Problem("Hyprland returned an invalid monitor entry")
-        try:
-            outputs.append({
-                "name": item["name"],
-                "width": int(item.get("width", 0)),
-                "height": int(item.get("height", 0)),
-                "refresh": round(float(item.get("refreshRate", 0.0)), 3),
-                "scale": round(float(item.get("scale", 1.0)), 6),
-                "x": int(item.get("x", 0)),
-                "y": int(item.get("y", 0)),
-                "vrr": bool(item.get("vrr", False)),
-                "disabled": bool(item.get("disabled", False)),
-            })
-        except (TypeError, ValueError) as error:
-            raise Problem(f"Hyprland returned invalid fields for {item['name']}") from error
-    outputs.sort(key=lambda entry: entry["name"])
-    return outputs
+    return _wrap(backend.read_monitors)
 
 
-def usable_profiles(outputs):
-    present = {item["name"] for item in outputs}
-    if "DP-1" in present:
-        return TOPOLOGY_PROFILES["dp1"]
-    if "DP-2" in present:
-        return TOPOLOGY_PROFILES["dp2"]
-    if "eDP-1" in present:
-        return TOPOLOGY_PROFILES["mobile"]
-    return ()
+def usable_profiles(outputs=None):
+    store, monitors = _wrap(lambda: profiles.load(create=True, monitors=outputs))
+    return tuple(item["name"] for item in profiles.list_profiles(store, monitors)["profiles"] if item["available"])
 
 
-def detect_active(outputs):
-    by_name = {item["name"]: item for item in outputs}
-
-    def enabled(name):
-        return name in by_name and not by_name[name]["disabled"]
-
-    if "DP-1" in by_name:
-        if not enabled("DP-1"):
-            return None
-        return "docked-dp1-dual" if enabled("eDP-1") else "docked-dp1"
-    if "DP-2" in by_name:
-        if not enabled("DP-2"):
-            return None
-        return "docked-dp2" if enabled("eDP-1") else "docked-dp2-external"
-    if enabled("eDP-1"):
-        return "mobile"
-    return None
+def detect_active(outputs=None):
+    store, monitors = _wrap(lambda: profiles.load(create=True, monitors=outputs))
+    return profiles.detect_active(store, monitors)
 
 
 def active_workspace_layout():
     try:
-        raw = json.loads(run("hyprctl", "activeworkspace", "-j", timeout=IPC_TIMEOUT).stdout)
+        raw = run("hyprctl", "activeworkspace", "-j", timeout=IPC_TIMEOUT)
     except (Problem, ValueError):
         return None
-    if not isinstance(raw, dict):
+    import json
+    try:
+        data = json.loads(raw.stdout)
+    except ValueError:
         return None
-    tiled = raw.get("tiledLayout")
+    if not isinstance(data, dict):
+        return None
+    tiled = data.get("tiledLayout")
     if not isinstance(tiled, str) or not tiled:
         return None
     return {
-        "id": raw.get("id"),
-        "name": raw.get("name"),
-        "monitor": raw.get("monitor"),
+        "id": data.get("id"),
+        "name": data.get("name"),
+        "monitor": data.get("monitor"),
         "layout": tiled,
     }
 
 
-def format_usable(profile_ids):
-    return [{"name": name, "label": PROFILES[name]} for name in profile_ids]
+def format_usable(profile_ids, store=None):
+    if store is None:
+        store, _ = _wrap(lambda: profiles.load(create=True))
+    return [{"name": name, "label": store["profiles"].get(name, {}).get("label", name)} for name in profile_ids]
 
 
 def status(workspace=None):
-    outputs = connected()
-    active = detect_active(outputs)
-    usable = usable_profiles(outputs)
-    workspace_info = active_workspace_layout()
-    return {
-        "outputs": outputs,
-        "active": active,
-        "active_label": PROFILES.get(active) if active else None,
-        "usable": format_usable(usable),
-        "layout": workspace_info["layout"] if workspace_info else None,
-        "workspace": workspace_info,
-    }
+    def collect():
+        store, monitors = profiles.load(create=True)
+        listing = profiles.list_profiles(store, monitors)
+        active = listing["active"]
+        ws = active_workspace_layout()
+        return {
+            "outputs": monitors,
+            "active": active,
+            "active_label": store["profiles"].get(active, {}).get("label") if active else None,
+            "usable": [{"name": item["name"], "label": item["label"]} for item in listing["profiles"] if item["available"]],
+            "profiles": listing["profiles"],
+            "layout": ws["layout"] if ws else None,
+            "workspace": ws,
+        }
+    return _wrap(collect)
 
 
 def cycle(workspace=None):
-    before_outputs = connected()
-    usable = usable_profiles(before_outputs)
-    if not usable:
-        names = ", ".join(item["name"] for item in before_outputs) or "none"
-        raise Problem(f"No display profile is usable with the connected outputs ({names})")
-    previous = detect_active(before_outputs)
-    run("hyprctl", "eval", 'require("monitors").cycle()', timeout=IPC_TIMEOUT)
-    after_outputs = connected()
-    active = detect_active(after_outputs)
-    changed = active != previous
-    if changed and active:
-        message = f"Switched display profile to {PROFILES.get(active, active)}"
-    elif active:
-        message = f"Only {PROFILES.get(active, active)} is usable with the connected outputs"
-    else:
-        message = "Display profile cycled"
-    return {
-        "previous": previous,
-        "active": active,
-        "active_label": PROFILES.get(active) if active else None,
-        "changed": changed,
-        "outputs": after_outputs,
-        "usable": format_usable(usable_profiles(after_outputs)),
-        "message": message,
-    }
+    def collect():
+        store, monitors = profiles.load(create=True)
+        previous = profiles.detect_active(store, monitors)
+        result = profiles.cycle_profile(store, monitors, persist=True)
+        after = profiles.list_profiles(store, result["outputs"])
+        active = result["active"]
+        changed = active != previous
+        if changed:
+            message = f"Switched display profile to {result['label']}"
+        else:
+            message = f"Only {result['label']} is usable with the connected outputs"
+        return {
+            "previous": previous,
+            "active": active,
+            "active_label": result["label"],
+            "changed": changed,
+            "outputs": result["outputs"],
+            "usable": [{"name": item["name"], "label": item["label"]} for item in after["profiles"] if item["available"]],
+            "message": message,
+        }
+    return _wrap(collect)
 
 
 def switch(workspace, profile):
-    if profile not in PROFILES:
-        raise Problem(f"Unknown display profile: {profile}")
-    before_outputs = connected()
-    usable = usable_profiles(before_outputs)
-    if profile not in usable:
-        names = ", ".join(item["name"] for item in before_outputs) or "none"
-        raise Problem(f"Display profile {profile} is not usable with the connected outputs ({names})")
-    previous = detect_active(before_outputs)
-    run("hyprctl", "eval", f'require("monitors").apply("{profile}")', timeout=IPC_TIMEOUT)
-    after_outputs = connected()
-    active = detect_active(after_outputs)
-    return {
-        "previous": previous,
-        "active": active,
-        "active_label": PROFILES.get(active) if active else None,
-        "changed": active != previous,
-        "outputs": after_outputs,
-        "usable": format_usable(usable_profiles(after_outputs)),
-        "message": f"Switched display profile to {PROFILES[profile]}",
-    }
+    def collect():
+        store, monitors = profiles.load(create=True)
+        if profile not in store["profiles"]:
+            raise DisplayProblem(f"Unknown display profile: {profile}")
+        available, reason = profiles.profile_available(profile, store, monitors)
+        if not available:
+            names = ", ".join(item["name"] for item in monitors) or "none"
+            raise DisplayProblem(f"Display profile {profile} is not usable with the connected outputs ({names}): {reason}")
+        previous = profiles.detect_active(store, monitors)
+        result = profiles.apply_profile(profile, store, monitors, persist=True)
+        after = profiles.list_profiles(store, result["outputs"])
+        active = profiles.detect_active(store, result["outputs"]) or profile
+        return {
+            "previous": previous,
+            "active": active,
+            "active_label": result["label"],
+            "changed": active != previous,
+            "outputs": result["outputs"],
+            "usable": [{"name": item["name"], "label": item["label"]} for item in after["profiles"] if item["available"]],
+            "message": f"Switched display profile to {result['label']}",
+        }
+    return _wrap(collect)

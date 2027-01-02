@@ -1,18 +1,26 @@
-id = "mycfg/desktop"
+id = "xendr1a/mycfg-desktop"
 name = "Desktop"
-version = "2.0.0"
+version = "2.2.0"
 plugin_api = 52
 icon = "adjustments-horizontal"
-description = "Hyprland display profiles, desktop integration and dotfiles checks"
-dependencies = ["python", "hyprland"]
+description = "Hyprland displays bar widget and panel, desktop profiles, integration and dotfiles checks"
+dependencies = ["python3", "hyprland"]
 
 [[shortcut]]
 id = "open"
 entry = "shortcut.luau"
 
+[[shortcut]]
+id = "displays-shortcut"
+entry = "display-shortcut.luau"
+
 [[widget]]
 id = "launcher"
 entry = "launcher.luau"
+
+[[widget]]
+id = "displays-bar"
+entry = "display-bar.luau"
 
 [[panel]]
 id = "panel"
@@ -24,3 +32,14 @@ position = "center"
 open_near_click = false
 dismiss_on_outside_click = true
 keyboard_focus = "exclusive"
+
+[[panel]]
+id = "displays"
+entry = "display-panel.luau"
+width = 440
+height = "content"
+max_height = 820
+placement = "floating"
+position = "top_right"
+open_near_click = true
+dismiss_on_outside_click = true

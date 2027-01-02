@@ -1,0 +1,164 @@
+{
+  "panel": {
+    "title": "Displays",
+    "status_connected": "{connected} connected · {enabled} on"
+  },
+  "tab": {
+    "displays": "Displays",
+    "profiles": "Profiles"
+  },
+  "action": {
+    "refresh": "Refresh live display state",
+    "close": "Close",
+    "reset": "Reset",
+    "preview": "Preview",
+    "preview_layout": "Preview layout",
+    "keep": "Keep layout",
+    "revert": "Revert",
+    "apply": "Apply",
+    "delete": "Delete",
+    "cancel": "Cancel",
+    "save": "Save",
+    "delete_profile": "Delete profile",
+    "preview_tip": "Preview this draft for 20 seconds with automatic rollback",
+    "preview_blocked_tip": "Confirm or revert the current preview first",
+    "reset_tip": "Discard draft changes and reload the live layout",
+    "refresh_tip": "Refresh live display state",
+    "close_tip": "Close",
+    "delete_tip": "Delete profile",
+    "more": "More settings",
+    "less": "Less settings"
+  },
+  "status": {
+    "loading": "Reading displays…",
+    "no_state": "No display state",
+    "updating": "Updating…"
+  },
+  "daemon": {
+    "running": "Hotplug daemon running",
+    "stopped": "Hotplug daemon stopped"
+  },
+  "pending": {
+    "title": "Keep this layout? Reverting in {seconds}s",
+    "note": "Preview is live now. Keep it to save the layout; otherwise the previous layout returns automatically, even if this panel closes."
+  },
+  "message": {
+    "timeout": "Display command timed out",
+    "command_failed": "mycfg-display {action} failed",
+    "cannot_start": "Cannot start mycfg-display",
+    "preview_applied": "Preview applied. Keep it or it reverts automatically.",
+    "preview_profile": "Preview applied: {label}. Keep it or it reverts automatically.",
+    "confirmed": "Layout kept and saved.",
+    "reverted": "Layout reverted.",
+    "deleted": "Deleted profile {name}.",
+    "saved": "Saved profile {name}.",
+    "preview_timed_out": "Preview timed out. The previous layout was restored.",
+    "name_required": "Enter a profile name first.",
+    "name_invalid": "Profile names allow letters, digits, dots, underscores and hyphens (1–40).",
+    "builtin_reserved": "Built-in profile names are reserved; choose another name.",
+    "keep_one": "Keep at least one display enabled.",
+    "enable_first": "{name} is disabled; enable it first.",
+    "need_second": "Enable another display first to arrange relative positions."
+  },
+  "layout": {
+    "title": "Layout",
+    "hint": "Drag a display grip onto an arrow, or click a display and use the arrows.",
+    "empty": "No enabled display in draft",
+    "empty_thumb": "Empty",
+    "select": "Select {name}",
+    "mirror_line": "Mirror: {rows}",
+    "mirror_item": "{name} mirrors {target}",
+    "move": "Move {name}",
+    "select_display": "Select a display",
+    "drag_tip": "Drag onto an arrow to place relative to the other display",
+    "tip_above": "Place above the other display",
+    "tip_left": "Place left of the other display",
+    "tip_right": "Place right of the other display",
+    "tip_below": "Place below the other display",
+    "preview_tip": "Preview draft layout for 20 seconds",
+    "compact_hint": "Drag to arrange"
+  },
+  "monitor": {
+    "builtin": "Built-in",
+    "external": "External",
+    "enabled": "Enabled",
+    "off": "Off",
+    "mirror_suffix": " · mirror",
+    "not_mirrored": "Not mirrored",
+    "mirror_to": "Mirror to"
+  },
+  "field": {
+    "resolution": "Resolution",
+    "refresh": "Refresh",
+    "rotation": "Rotation",
+    "scale": "Scale",
+    "vrr": "Variable refresh (VRR)",
+    "position": "Position"
+  },
+  "rotation": {
+    "normal": "Normal",
+    "r90": "90°",
+    "r180": "180°",
+    "r270": "270°",
+    "flipped": "Flipped",
+    "flipped90": "Flipped 90°",
+    "flipped180": "Flipped 180°",
+    "flipped270": "Flipped 270°"
+  },
+  "pos": {
+    "left": "Move left 16 px",
+    "right": "Move right 16 px",
+    "up": "Move up 16 px",
+    "down": "Move down 16 px",
+    "center": "Move to 0,0"
+  },
+  "profiles": {
+    "title": "Profiles",
+    "active": "Active: {label}",
+    "meta": "{count} outputs · {kind}",
+    "delete_confirm": "Delete this profile?",
+    "apply_tip": "Preview and apply {label} for 20 seconds",
+    "unavailable_tip": "Not available for the connected displays",
+    "save_title": "Save current layout",
+    "save_desc": "Captures the live monitor arrangement as a reusable fixed profile and makes it active.",
+    "name_placeholder": "profile-name",
+    "label_placeholder": "Label (optional)",
+    "builtin_badge": "Built-in",
+    "active_badge": "Active",
+    "unavailable_badge": "Unavailable"
+  },
+  "profile": {
+    "laptop": "Laptop",
+    "external": "External",
+    "extend": "Extend",
+    "mirror": "Mirror",
+    "custom": "Custom",
+    "desc": {
+      "laptop": "Built-in display only",
+      "external": "External display only",
+      "extend": "External display on the left, built-in on the right",
+      "mirror": "Mirror all displays onto the primary output",
+      "custom": "Saved custom layout",
+      "saved": "Saved from live layout"
+    }
+  },
+  "kind": {
+    "internal-only": "internal-only",
+    "external-only": "external-only",
+    "extend": "extend",
+    "mirror": "mirror",
+    "fixed": "fixed"
+  },
+  "bar": {
+    "label": "{profile} · {count}",
+    "tooltip": "Display profile: {profile} · {connected} connected",
+    "tooltip_pending": " · preview awaiting confirmation",
+    "default": "Displays",
+    "tooltip_default": "Display manager"
+  },
+  "shortcut": {
+    "label": "{profile} · {count}",
+    "default": "Displays",
+    "desktop": "Desktop"
+  }
+}

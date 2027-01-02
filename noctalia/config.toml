@@ -9,7 +9,7 @@ down = ["Down", "Tab"]
 up = ["Up", "Shift+Tab", "ISO_Left_Tab", "Shift+ISO_Left_Tab"]
 
 [plugins]
-enabled = ["mycfg/desktop"]
+enabled = ["xendr1a/mycfg-desktop"]
 
 # 长期默认：空闲时锁屏、熄屏，但不自动挂起。GUI 写入的整份运行态在
 # settings.toml 中按项覆盖这里；升级不会改动已有的运行态选择。
@@ -59,7 +59,7 @@ background_opacity = 0.65
 background_opacity = 0.65
 
 [widget.desktop]
-type = "mycfg/desktop:launcher"
+type = "xendr1a/mycfg-desktop:displays-bar"
 
 [widget.tray]
 detached_panel = true
@@ -79,5 +79,6 @@ type = "nightlight"
 [[control_center.shortcuts]]
 type = "notification"
 
+# 控制中心主页快捷块（Noctalia 最多显示 6 个；显示器入口占用原 power_profile 槽）
 [[control_center.shortcuts]]
-type = "power_profile"
+type = "xendr1a/mycfg-desktop:displays-shortcut"

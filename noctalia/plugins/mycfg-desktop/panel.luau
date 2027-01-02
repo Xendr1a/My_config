@@ -148,7 +148,7 @@ local function displayPage()
         end
         table.insert(rows, heading("Switch display profile"))
         table.insert(rows, card({
-            detail("Profiles managed natively by Hyprland (~/.config/hypr/monitors.lua). Press Mod+P to cycle."),
+            detail("Profiles managed by mycfg-display (profiles.json). Press Mod+P to cycle; open the top-bar display widget for drag layout, editing and rollback preview."),
             ui.row({ gap = 8 }, actions),
         }))
     end
